@@ -14,6 +14,7 @@ public class EnemyAI : MonoBehaviour
     [Header("Detection")]
     [SerializeField] private Transform player;
     [SerializeField] private float detectionRange = 8f;
+    [SerializeField] private float loseTargetRange = 10f;
     [SerializeField] private float attackRange = 1.2f;
 
     [Header("Movement")]
@@ -30,6 +31,7 @@ public class EnemyAI : MonoBehaviour
     private float nextAttackTime;
 
     private float targetAngle;
+    private bool targetWarningLogged;
 
     private void Awake()
     {
@@ -38,50 +40,56 @@ public class EnemyAI : MonoBehaviour
 
     private void Start()
     {
-        if (player != null)
-        {
-            playerHealth = player.GetComponent<PlayerHealth>();
-        }
+        TryResolveTarget();
+    }
+
+    private void OnValidate()
+    {
+        detectionRange = Mathf.Max(0f, detectionRange);
+        loseTargetRange = Mathf.Max(detectionRange, loseTargetRange);
+        attackRange = Mathf.Max(0f, attackRange);
+        moveSpeed = Mathf.Max(0f, moveSpeed);
+        attackCooldown = Mathf.Max(0f, attackCooldown);
     }
 
     private void Update()
     {
-        if (player == null)
-            return;
-
-        float distance = Vector2.Distance(
-            transform.position,
-            player.position
-        );
-
-        Vector2 direction = (Vector2)(player.position - transform.position);
-
-        if (direction.sqrMagnitude > 0.001f)
+        if (IsGameOver() || !HasLivingTarget())
         {
-            targetAngle = Mathf.Atan2(
-                direction.y,
-                direction.x
-            ) * Mathf.Rad2Deg;
+            currentState = EnemyState.Idle;
+            return;
         }
+
+        Vector2 toPlayer = (Vector2)player.position - rb.position;
+        float sqrDistance = toPlayer.sqrMagnitude;
 
         switch (currentState)
         {
             case EnemyState.Idle:
-                if (distance <= detectionRange)
+                if (sqrDistance <= detectionRange * detectionRange)
                 {
                     currentState = EnemyState.Chase;
+                    UpdateTargetAngle(toPlayer);
                 }
                 break;
 
             case EnemyState.Chase:
-                if (distance <= attackRange)
+                UpdateTargetAngle(toPlayer);
+
+                if (sqrDistance <= attackRange * attackRange)
                 {
                     currentState = EnemyState.Attack;
+                }
+                else if (sqrDistance > loseTargetRange * loseTargetRange)
+                {
+                    currentState = EnemyState.Idle;
                 }
                 break;
 
             case EnemyState.Attack:
-                if (distance > attackRange)
+                UpdateTargetAngle(toPlayer);
+
+                if (sqrDistance > attackRange * attackRange)
                 {
                     currentState = EnemyState.Chase;
                 }
@@ -95,8 +103,12 @@ public class EnemyAI : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (player == null)
+        if (IsGameOver() || !HasLivingTarget())
+        {
+            currentState = EnemyState.Idle;
+            rb.linearVelocity = Vector2.zero;
             return;
+        }
 
         if (currentState == EnemyState.Chase)
         {
@@ -105,13 +117,28 @@ public class EnemyAI : MonoBehaviour
             ).normalized;
 
             rb.linearVelocity = direction * moveSpeed;
+            rb.MoveRotation(targetAngle);
         }
         else
         {
             rb.linearVelocity = Vector2.zero;
-        }
 
-        rb.MoveRotation(targetAngle);
+            if (currentState == EnemyState.Attack)
+            {
+                rb.MoveRotation(targetAngle);
+            }
+        }
+    }
+
+    private void UpdateTargetAngle(Vector2 direction)
+    {
+        if (direction.sqrMagnitude > 0.001f)
+        {
+            targetAngle = Mathf.Atan2(
+                direction.y,
+                direction.x
+            ) * Mathf.Rad2Deg;
+        }
     }
 
     private void Attack()
@@ -125,5 +152,61 @@ public class EnemyAI : MonoBehaviour
         }
 
         nextAttackTime = Time.time + attackCooldown;
+    }
+
+    private bool TryResolveTarget()
+    {
+        if (player == null && PlayerHealth.Instance != null)
+        {
+            player = PlayerHealth.Instance.transform;
+        }
+
+        if (player != null)
+        {
+            playerHealth = player.GetComponent<PlayerHealth>();
+        }
+
+        bool resolved = player != null && playerHealth != null;
+
+        if (resolved)
+        {
+            targetWarningLogged = false;
+        }
+        else if (!targetWarningLogged)
+        {
+            targetWarningLogged = true;
+
+            Debug.LogWarning(
+                "EnemyAI could not find a PlayerHealth target. " +
+                "Make sure the Player exists and has a PlayerHealth component.",
+                this
+            );
+        }
+
+        return resolved;
+    }
+
+    private bool HasLivingTarget()
+    {
+        if (player == null || playerHealth == null)
+        {
+            if (!TryResolveTarget())
+                return false;
+        }
+
+        if (playerHealth.IsDead || !player.gameObject.activeInHierarchy)
+        {
+            // Drop the stale reference so a respawned Player can be acquired later.
+            player = null;
+            playerHealth = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsGameOver()
+    {
+        return GameManager.Instance != null && GameManager.Instance.IsGameOver;
     }
 }

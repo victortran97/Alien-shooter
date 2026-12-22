@@ -6,6 +6,9 @@ public class EnemyHealth : MonoBehaviour
     [SerializeField] private int maxHealth = 100;
 
     private int currentHealth;
+    private bool isDead;
+
+    public bool IsDead => isDead;
 
     private void Awake()
     {
@@ -14,12 +17,14 @@ public class EnemyHealth : MonoBehaviour
 
     public void TakeDamage(int damage)
     {
-        currentHealth -= damage;
+        if (isDead)
+            return;
 
-        Debug.Log("Enemy HP: " + currentHealth);
+        currentHealth -= damage;
 
         if (currentHealth <= 0)
         {
+            isDead = true;
             Die();
         }
     }

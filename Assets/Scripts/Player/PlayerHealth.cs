@@ -3,11 +3,15 @@ using UnityEngine;
 
 public class PlayerHealth : MonoBehaviour
 {
+    public static PlayerHealth Instance { get; private set; }
+
     [SerializeField] public int maxHealth = 100;
     public int maxArmor = 0;
 
     public int currentHealth;
     public int CurrentHealth => currentHealth;
+
+    public bool IsDead => currentHealth <= 0;
 
     public int currentArmor;
     public int CurrentArmor => currentArmor;
@@ -19,6 +23,20 @@ public class PlayerHealth : MonoBehaviour
 
     private bool isInvincible;
     [SerializeField] private DamageFlash damageFlash;
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
     private void Start()
     {
         currentHealth = maxHealth;

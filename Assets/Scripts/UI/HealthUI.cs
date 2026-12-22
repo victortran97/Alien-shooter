@@ -15,9 +15,4 @@ public class HealthUI : MonoBehaviour
         healthText.text = currentHealth.ToString();
         Debug.Log("HP UI: " + currentHealth);
     }
-
-    public void UpdateArmor(int currentArmor)
-    {
-        armorText.text = currentArmor.ToString();
-    }
 }
