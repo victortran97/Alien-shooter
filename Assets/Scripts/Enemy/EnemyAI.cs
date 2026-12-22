@@ -1,4 +1,5 @@
 
+using System;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
@@ -32,6 +33,15 @@ public class EnemyAI : MonoBehaviour
 
     private float targetAngle;
     private bool targetWarningLogged;
+
+    /// <summary>Raised each time the enemy actually deals an attack hit.</summary>
+    public event Action AttackPerformed;
+
+    /// <summary>True while the enemy is chasing (and therefore moving).</summary>
+    public bool IsMoving => currentState == EnemyState.Chase;
+
+    /// <summary>True while the enemy is within attack range of its target.</summary>
+    public bool IsAttacking => currentState == EnemyState.Attack;
 
     private void Awake()
     {
@@ -152,6 +162,7 @@ public class EnemyAI : MonoBehaviour
         }
 
         nextAttackTime = Time.time + attackCooldown;
+        AttackPerformed?.Invoke();
     }
 
     private bool TryResolveTarget()
