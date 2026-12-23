@@ -20,6 +20,7 @@ public class WeaponSwitcher : MonoBehaviour
 
     public int CurrentIndex => currentIndex;
     public int WeaponCount => weapons != null ? weapons.Length : 0;
+    public Weapon GetWeapon(int index) => index >= 0 && index < WeaponCount ? weapons[index] : null;
 
     public Weapon CurrentWeapon
     {
@@ -33,6 +34,14 @@ public class WeaponSwitcher : MonoBehaviour
 
             return weapons[currentIndex];
         }
+    }
+
+    /// <summary>Add reserve ammo to the weapon currently equipped, never to the other slot.</summary>
+    public int AddAmmoToCurrentWeapon(int magazines = 2)
+    {
+        Weapon weapon = CurrentWeapon;
+        if (weapon == null || magazines <= 0) return 0;
+        return weapon.AddReserveAmmo(weapon.MagazineSize * magazines);
     }
 
     /// <summary>Raised with (slot index, weapon) after the equipped weapon changes.</summary>
@@ -98,6 +107,7 @@ public class WeaponSwitcher : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale == 0f) return;
         if (IsPerformedThisFrame(slot1Action))
             Equip(0);
 

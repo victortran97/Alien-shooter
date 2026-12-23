@@ -524,9 +524,6 @@ public static class WeaponSystemSetup
         WeaponUI weaponUI = weaponsPanel.gameObject.AddComponent<WeaponUI>();
         SerializedObject uiSo = new SerializedObject(weaponUI);
         uiSo.FindProperty("weaponSwitcher").objectReferenceValue = switcher;
-        SetObjectArray(uiSo.FindProperty("slotBackgrounds"), new Object[] { slot1BackgroundImage, slot2BackgroundImage });
-        SetObjectArray(uiSo.FindProperty("slotIcons"), new Object[] { slot1IconImage, slot2IconImage });
-        uiSo.FindProperty("ammoText").objectReferenceValue = ammoText;
         uiSo.ApplyModifiedPropertiesWithoutUndo();
 
         // ------------------------------------------------------------------
@@ -569,6 +566,13 @@ public static class WeaponSystemSetup
         Weapon weapon = weaponObject.AddComponent<Weapon>();
         SerializedObject weaponSo = new SerializedObject(weapon);
         weaponSo.FindProperty("weaponName").stringValue = config.DisplayName;
+        const string sounds = "Assets/Audio/Snake's Authentic Gun Sounds And More/Snake's Authentic Gun Sounds/";
+        bool vector = config.ObjectName == "Vector";
+        string shot = vector ? "Isolated/5.56/WAV/556 Single Isolated WAV.wav" : "Full Sound/7.62x39/WAV/762x39 Single WAV.wav";
+        string reload = sounds + "Reloads, Cycling & More/WAV/" + (vector ? "Angel Mag" : "AR") + " Reload Part ";
+        weaponSo.FindProperty("shotSound").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(sounds + shot);
+        weaponSo.FindProperty("magazineOut").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(reload + "1 WAV.wav");
+        weaponSo.FindProperty("magazineIn").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(reload + "2 WAV.wav");
         weaponSo.FindProperty("projectilePrefab").objectReferenceValue = projectilePrefab;
         weaponSo.FindProperty("firePoint").objectReferenceValue = firePointObject.transform;
         weaponSo.FindProperty("fireRate").floatValue = config.FireRate;

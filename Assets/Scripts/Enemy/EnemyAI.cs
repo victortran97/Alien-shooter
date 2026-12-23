@@ -1,5 +1,4 @@
 
-using System;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D))]
@@ -12,36 +11,33 @@ public class EnemyAI : MonoBehaviour
         Attack
     }
 
-    [Header("Detection")]
+    [Header("Target")]
     [SerializeField] private Transform player;
-    [SerializeField] private float detectionRange = 8f;
-    [SerializeField] private float loseTargetRange = 10f;
     [SerializeField] private float attackRange = 1.2f;
 
     [Header("Movement")]
-    [SerializeField] private float moveSpeed = 3f;
+    [SerializeField] private float moveSpeed = 5f;
 
     [Header("Attack")]
     [SerializeField] private int attackDamage = 10;
     [SerializeField] private float attackCooldown = 1f;
+    [SerializeField, Min(0f)] private float attackWindup;
 
     private Rigidbody2D rb;
     private PlayerHealth playerHealth;
 
     private EnemyState currentState;
     private float nextAttackTime;
+    private bool attackWindupActive;
+    private float attackResolveTime;
+    private Vector2 pendingAttackDirection;
 
     private float targetAngle;
     private bool targetWarningLogged;
 
-    /// <summary>Raised each time the enemy actually deals an attack hit.</summary>
-    public event Action AttackPerformed;
-
-    /// <summary>True while the enemy is chasing (and therefore moving).</summary>
-    public bool IsMoving => currentState == EnemyState.Chase;
-
-    /// <summary>True while the enemy is within attack range of its target.</summary>
-    public bool IsAttacking => currentState == EnemyState.Attack;
+    public event System.Action<Vector2> AttackPerformed;
+    public event System.Action<Vector2> AttackWindupStarted;
+    public event System.Action AttackWindupCancelled;
 
     private void Awake()
     {
@@ -55,18 +51,19 @@ public class EnemyAI : MonoBehaviour
 
     private void OnValidate()
     {
-        detectionRange = Mathf.Max(0f, detectionRange);
-        loseTargetRange = Mathf.Max(detectionRange, loseTargetRange);
         attackRange = Mathf.Max(0f, attackRange);
         moveSpeed = Mathf.Max(0f, moveSpeed);
         attackCooldown = Mathf.Max(0f, attackCooldown);
+        attackWindup = Mathf.Max(0f, attackWindup);
     }
 
     private void Update()
     {
+        if (Time.timeScale == 0f) return;
         if (IsGameOver() || !HasLivingTarget())
         {
             currentState = EnemyState.Idle;
+            CancelAttackWindup();
             return;
         }
 
@@ -76,31 +73,20 @@ public class EnemyAI : MonoBehaviour
         switch (currentState)
         {
             case EnemyState.Idle:
-                if (sqrDistance <= detectionRange * detectionRange)
-                {
-                    currentState = EnemyState.Chase;
-                    UpdateTargetAngle(toPlayer);
-                }
-                break;
-
             case EnemyState.Chase:
                 UpdateTargetAngle(toPlayer);
 
-                if (sqrDistance <= attackRange * attackRange)
-                {
-                    currentState = EnemyState.Attack;
-                }
-                else if (sqrDistance > loseTargetRange * loseTargetRange)
-                {
-                    currentState = EnemyState.Idle;
-                }
+                currentState = CanAttack(sqrDistance)
+                    ? EnemyState.Attack
+                    : EnemyState.Chase;
                 break;
 
             case EnemyState.Attack:
                 UpdateTargetAngle(toPlayer);
 
-                if (sqrDistance > attackRange * attackRange)
+                if (!CanAttack(sqrDistance))
                 {
+                    CancelAttackWindup();
                     currentState = EnemyState.Chase;
                 }
                 else
@@ -122,10 +108,12 @@ public class EnemyAI : MonoBehaviour
 
         if (currentState == EnemyState.Chase)
         {
-            Vector2 direction = (
-                (Vector2)player.position - rb.position
-            ).normalized;
+            Vector2 direction = EnemyNavigation.GetChaseDirection(
+                rb.position,
+                player.position
+            );
 
+            UpdateTargetAngle(direction);
             rb.linearVelocity = direction * moveSpeed;
             rb.MoveRotation(targetAngle);
         }
@@ -151,18 +139,63 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
+    private bool CanAttack(float sqrDistance)
+    {
+        return sqrDistance <= attackRange * attackRange &&
+               EnemyNavigation.HasClearAttackLine(rb.position, player.position);
+    }
+
     private void Attack()
     {
+        if (attackWindupActive)
+        {
+            if (Time.time >= attackResolveTime)
+                PerformAttack(pendingAttackDirection);
+            return;
+        }
+
         if (Time.time < nextAttackTime)
             return;
 
-        if (playerHealth != null)
+        Vector2 direction = new Vector2(
+            player.position.x - rb.position.x,
+            player.position.y - rb.position.y
+        );
+        if (attackWindup > 0f)
         {
-            playerHealth.TakeDamage(attackDamage);
+            attackWindupActive = true;
+            pendingAttackDirection = direction.normalized;
+            attackResolveTime = Time.time + attackWindup;
+            nextAttackTime = attackResolveTime + attackCooldown;
+            AttackWindupStarted?.Invoke(pendingAttackDirection);
+            return;
         }
 
+        PerformAttack(direction);
         nextAttackTime = Time.time + attackCooldown;
-        AttackPerformed?.Invoke();
+    }
+
+    private void PerformAttack(Vector2 direction)
+    {
+        attackWindupActive = false;
+        if (playerHealth == null || IsGameOver() || playerHealth.IsDead)
+            return;
+
+        direction = new Vector2(
+            player.position.x - rb.position.x,
+            player.position.y - rb.position.y
+        );
+        playerHealth.TakeDamage(attackDamage);
+        AttackPerformed?.Invoke(direction);
+    }
+
+    private void CancelAttackWindup()
+    {
+        if (!attackWindupActive)
+            return;
+
+        attackWindupActive = false;
+        AttackWindupCancelled?.Invoke();
     }
 
     private bool TryResolveTarget()

@@ -12,6 +12,8 @@ public class SpawnManager : MonoBehaviour
 
     [Header("References")]
     [SerializeField] private GameObject enemyPrefab;
+    [Tooltip("Danh sach loai enemy de spawn ngau nhien. Neu co, se uu tien hon enemyPrefab.")]
+    [SerializeField] private GameObject[] enemyPrefabs;
 
     [Header("Spawn Area")]
     [SerializeField] private SpawnAreaMode spawnAreaMode = SpawnAreaMode.AroundPlayer;
@@ -51,7 +53,7 @@ public class SpawnManager : MonoBehaviour
 
     private void Awake()
     {
-        if (enemyPrefab == null)
+        if (enemyPrefab == null && !HasAnyEnemyPrefab())
         {
             Debug.LogError("SpawnManager is missing an enemy prefab.", this);
         }
@@ -84,7 +86,7 @@ public class SpawnManager : MonoBehaviour
 
     private void Update()
     {
-        if (!autoSpawn)
+        if (!autoSpawn || Time.timeScale == 0f)
             return;
 
         if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
@@ -103,7 +105,9 @@ public class SpawnManager : MonoBehaviour
 
     public void SpawnEnemy()
     {
-        if (enemyPrefab == null)
+        GameObject prefab = PickEnemyPrefab();
+
+        if (prefab == null)
             return;
 
         if (!TryGetRandomSpawnPosition(out Vector2 spawnPosition))
@@ -113,7 +117,7 @@ public class SpawnManager : MonoBehaviour
         }
 
         GameObject spawnedEnemy = Instantiate(
-            enemyPrefab,
+            prefab,
             new Vector3(spawnPosition.x, spawnPosition.y, 0f),
             Quaternion.identity
         );
@@ -194,6 +198,38 @@ public class SpawnManager : MonoBehaviour
         }
 
         return true;
+    }
+
+    private GameObject PickEnemyPrefab()
+    {
+        if (enemyPrefabs != null && enemyPrefabs.Length > 0)
+        {
+            int startIndex = Random.Range(0, enemyPrefabs.Length);
+
+            for (int i = 0; i < enemyPrefabs.Length; i++)
+            {
+                GameObject candidate = enemyPrefabs[(startIndex + i) % enemyPrefabs.Length];
+
+                if (candidate != null)
+                    return candidate;
+            }
+        }
+
+        return enemyPrefab;
+    }
+
+    private bool HasAnyEnemyPrefab()
+    {
+        if (enemyPrefabs == null)
+            return false;
+
+        for (int i = 0; i < enemyPrefabs.Length; i++)
+        {
+            if (enemyPrefabs[i] != null)
+                return true;
+        }
+
+        return false;
     }
 
     private bool HasReachedEnemyLimit()

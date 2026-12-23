@@ -1,21 +1,17 @@
-using System;
+
 using UnityEngine;
 
 public class EnemyHealth : MonoBehaviour
 {
     [SerializeField] private int maxHealth = 100;
-    [SerializeField] private float deathDelay = 0f;
+    [SerializeField, Range(0f, 1f)] private float pickupDropChance = 0.30f;
 
     private int currentHealth;
     private bool isDead;
 
     public bool IsDead => isDead;
-
-    /// <summary>Raised when damage is taken but the enemy survives.</summary>
-    public event Action Damaged;
-
-    /// <summary>Raised once when health reaches zero, just before the enemy is removed.</summary>
-    public event Action Died;
+    public event System.Action Hurt;
+    public event System.Action Died;
 
     private void Awake()
     {
@@ -32,22 +28,19 @@ public class EnemyHealth : MonoBehaviour
         if (currentHealth <= 0)
         {
             isDead = true;
-            Died?.Invoke();
             Die();
         }
-        else
+        else if (damage > 0)
         {
-            Damaged?.Invoke();
+            Hurt?.Invoke();
         }
     }
 
     private void Die()
     {
-        // deathDelay lets the death animation play before the enemy disappears.
-        // It defaults to 0, which keeps the original immediate-destroy behaviour.
-        if (deathDelay > 0f)
-            Destroy(gameObject, deathDelay);
-        else
-            Destroy(gameObject);
+        if (GameManager.Instance) GameManager.Instance.RecordKill();
+        PickupItem.DropRandom(transform.position, pickupDropChance);
+        Died?.Invoke();
+        Destroy(gameObject);
     }
 }

@@ -17,6 +17,7 @@ public class WeaponHolder : MonoBehaviour
 
     private void Update()
     {
+        if (Time.timeScale == 0f) return;
         if (mainCamera == null)
         {
             mainCamera = Camera.main;
@@ -34,7 +35,7 @@ public class WeaponHolder : MonoBehaviour
             Vector2 pointerScreenPosition = pointer.position.ReadValue();
             float cameraDistance = -mainCamera.transform.position.z;
 
-            Vector3 pointerWorldPosition = mainCamera.ScreenToWorldPoint(
+            Vector3 pointerWorldPosition = CameraFollow.AimPoint(mainCamera,
                 new Vector3(
                     pointerScreenPosition.x,
                     pointerScreenPosition.y,
