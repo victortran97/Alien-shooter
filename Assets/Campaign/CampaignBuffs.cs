@@ -15,6 +15,26 @@ namespace AlienCampaign
         Vitality
     }
 
+    public enum CampaignWeaponMod
+    {
+        None,
+        SplitShot,
+        PiercingRounds
+    }
+
+    public struct CampaignReward
+    {
+        public CampaignBuff Buff;
+        public CampaignWeaponMod WeaponMod;
+        public bool IsWeaponMod;
+
+        public static CampaignReward ForBuff(CampaignBuff buff) =>
+            new CampaignReward { Buff = buff, IsWeaponMod = false };
+
+        public static CampaignReward ForWeaponMod(CampaignWeaponMod mod) =>
+            new CampaignReward { WeaponMod = mod, IsWeaponMod = true };
+    }
+
     public static class CampaignBuffs
     {
         const int MaxStacks = 3;
@@ -46,7 +66,54 @@ namespace AlienCampaign
         public static string Name(CampaignBuff buff) => Names[(int)buff];
         public static string Description(CampaignBuff buff) => Descriptions[(int)buff];
 
-        public static CampaignBuff[] RollChoices(IList<CampaignBuff> owned, PlayerHealth player)
+        public static string Name(CampaignWeaponMod mod) =>
+            mod == CampaignWeaponMod.SplitShot ? "Split Shot" : "Piercing Rounds";
+
+        public static string Description(CampaignWeaponMod mod) =>
+            mod == CampaignWeaponMod.SplitShot
+                ? "Vector fires two projectiles in a narrow spread. Each deals 65% damage."
+                : "SCAR projectiles pass through one additional enemy.";
+
+        public static CampaignReward[] RollRewards(
+            IList<CampaignBuff> owned,
+            CampaignWeaponMod selectedMod,
+            CampaignWeaponMod lastOfferedMod,
+            PlayerHealth player)
+        {
+            int rewardCount = selectedMod == CampaignWeaponMod.None ? 2 : 3;
+            CampaignBuff[] buffs = RollBuffChoices(owned, player, rewardCount);
+            var rewards = new List<CampaignReward>(3);
+
+            if (selectedMod == CampaignWeaponMod.None)
+            {
+                // Randomize the first offer, then avoid showing the same mod twice
+                // in a row if the player keeps choosing a field buff instead.
+                CampaignWeaponMod mod = lastOfferedMod == CampaignWeaponMod.None
+                    ? (Random.Range(0, 2) == 0
+                        ? CampaignWeaponMod.SplitShot
+                        : CampaignWeaponMod.PiercingRounds)
+                    : lastOfferedMod == CampaignWeaponMod.SplitShot
+                        ? CampaignWeaponMod.PiercingRounds
+                        : CampaignWeaponMod.SplitShot;
+                rewards.Add(CampaignReward.ForWeaponMod(mod));
+            }
+
+            foreach (CampaignBuff buff in buffs)
+                rewards.Add(CampaignReward.ForBuff(buff));
+
+            // Randomize card position while keeping the weapon mod guaranteed.
+            for (int i = 0; i < rewards.Count; i++)
+            {
+                int selected = Random.Range(i, rewards.Count);
+                (rewards[i], rewards[selected]) = (rewards[selected], rewards[i]);
+            }
+            return rewards.ToArray();
+        }
+
+        static CampaignBuff[] RollBuffChoices(
+            IList<CampaignBuff> owned,
+            PlayerHealth player,
+            int requestedCount)
         {
             var candidates = new List<CampaignBuff>();
             foreach (CampaignBuff buff in System.Enum.GetValues(typeof(CampaignBuff)))
@@ -57,7 +124,7 @@ namespace AlienCampaign
                 candidates.Add(buff);
             }
 
-            int count = Mathf.Min(3, candidates.Count);
+            int count = Mathf.Min(requestedCount, candidates.Count);
             var choices = new CampaignBuff[count];
             for (int i = 0; i < count; i++)
             {
@@ -72,7 +139,8 @@ namespace AlienCampaign
             PlayerHealth player,
             WeaponSwitcher switcher,
             PlayerController controller,
-            IList<CampaignBuff> buffs)
+            IList<CampaignBuff> buffs,
+            CampaignWeaponMod weaponMod)
         {
             int reload = Count(buffs, CampaignBuff.RapidReload);
             int magazine = Count(buffs, CampaignBuff.ExtendedMagazine);
@@ -87,7 +155,8 @@ namespace AlienCampaign
 
             if (switcher)
                 for (int i = 0; i < switcher.WeaponCount; i++)
-                    switcher.GetWeapon(i)?.ApplyCampaignBonuses(reload, magazine, damage, supplies);
+                    switcher.GetWeapon(i)?.ApplyCampaignBonuses(
+                        reload, magazine, damage, supplies, weaponMod);
         }
 
         public static void ApplySelection(PlayerHealth player, CampaignBuff buff)

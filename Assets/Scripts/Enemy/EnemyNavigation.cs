@@ -12,11 +12,10 @@ public static class EnemyNavigation
     private const int CellCount = 129;
     private const int CellTotal = CellCount * CellCount;
     private const float GridExtent = CellCount * CellSize;
-    private const float ClearanceRadius = 0.65f;
+    private const float DefaultClearanceRadius = 0.65f;
     private const float RecenterDistance = 5f;
     private const float GridRefreshInterval = 0.75f;
     private const float FlowRefreshInterval = 0.15f;
-    private const float LineClearance = 0.45f;
     private const float DiagonalCost = 1.41421356f;
     private const int BlockedSearchRadius = 6;
 
@@ -33,10 +32,13 @@ public static class EnemyNavigation
     private static readonly List<HeapNode> heap = new List<HeapNode>(CellTotal);
     private static readonly List<Collider2D> obstacles = new List<Collider2D>();
     private static readonly List<RaycastHit2D> castHits = new List<RaycastHit2D>();
+    private static readonly Dictionary<Component, float> agentClearances =
+        new Dictionary<Component, float>();
 
     private static ContactFilter2D obstacleFilter;
     private static bool filterInitialized;
     private static bool gridReady;
+    private static float clearanceRadius = DefaultClearanceRadius;
     private static Vector2 gridOrigin;
     private static Vector2 gridCenter;
     private static int flowCellX = -1;
@@ -49,6 +51,7 @@ public static class EnemyNavigation
     {
         filterInitialized = false;
         gridReady = false;
+        clearanceRadius = DefaultClearanceRadius;
         flowCellX = -1;
         flowCellY = -1;
         nextFlowTime = 0f;
@@ -56,6 +59,7 @@ public static class EnemyNavigation
         heap.Clear();
         obstacles.Clear();
         castHits.Clear();
+        agentClearances.Clear();
 
         for (int i = 0; i < CellTotal; i++)
         {
@@ -79,13 +83,121 @@ public static class EnemyNavigation
 
         EnsureFlowField(to);
 
-        if (gridReady && HasClearPath(from, to, LineClearance))
+        if (gridReady && HasClearPath(from, to, clearanceRadius))
             return toTarget / Mathf.Sqrt(sqrDistance);
 
         if (gridReady && TryGetFlowDirection(from, out Vector2 flowDirection))
             return flowDirection;
 
         return toTarget / Mathf.Sqrt(sqrDistance);
+    }
+
+    /// <summary>
+    /// Finds the nearest clear point around an enemy that is touching a solid obstacle.
+    /// Among equally near points, prefers the point closest to the player.
+    /// </summary>
+    public static bool TryGetEscapeTarget(
+        Vector2 from,
+        Vector2 playerPosition,
+        Vector2 actorHalfExtents,
+        out Vector2 escapeTarget)
+    {
+        escapeTarget = default;
+        EnsureFlowField(playerPosition);
+
+        if (!gridReady || !TryWorldToCell(from, out int cellX, out int cellY))
+            return false;
+
+        actorHalfExtents = Vector2.Max(actorHalfExtents, Vector2.one * 0.1f);
+        const float minimumTravelDistance = CellSize;
+        int searchRadius = 8;
+        float minimumTravelSqr = minimumTravelDistance * minimumTravelDistance;
+        float bestTravelSqr = float.PositiveInfinity;
+        float bestPlayerSqr = float.PositiveInfinity;
+        float bestPathDistance = float.PositiveInfinity;
+        int bestIndex = -1;
+
+        for (int offsetY = -searchRadius; offsetY <= searchRadius; offsetY++)
+        {
+            for (int offsetX = -searchRadius; offsetX <= searchRadius; offsetX++)
+            {
+                int candidateX = cellX + offsetX;
+                int candidateY = cellY + offsetY;
+                if (candidateX < 0 || candidateX >= CellCount ||
+                    candidateY < 0 || candidateY >= CellCount)
+                    continue;
+
+                int candidateIndex = candidateY * CellCount + candidateX;
+                if (blocked[candidateIndex] ||
+                    float.IsPositiveInfinity(distance[candidateIndex]))
+                    continue;
+
+                Vector2 candidate = GetCellCenter(candidateX, candidateY);
+                float travelSqr = (candidate - from).sqrMagnitude;
+                if (travelSqr < minimumTravelSqr ||
+                    !HasActorClearanceAt(candidate, actorHalfExtents) ||
+                    !HasClearPath(from, candidate, 0.05f))
+                    continue;
+
+                float playerSqr = (candidate - playerPosition).sqrMagnitude;
+                float pathDistance = distance[candidateIndex];
+                const float distanceTieTolerance = 0.01f;
+                bool closerToEnemy = travelSqr < bestTravelSqr - distanceTieTolerance;
+                bool equallyNearButCloserToPlayer =
+                    Mathf.Abs(travelSqr - bestTravelSqr) <= distanceTieTolerance &&
+                    (playerSqr < bestPlayerSqr - distanceTieTolerance ||
+                     (Mathf.Abs(playerSqr - bestPlayerSqr) <= distanceTieTolerance &&
+                      pathDistance < bestPathDistance));
+
+                if (!closerToEnemy && !equallyNearButCloserToPlayer)
+                    continue;
+
+                bestIndex = candidateIndex;
+                bestTravelSqr = travelSqr;
+                bestPlayerSqr = playerSqr;
+                bestPathDistance = pathDistance;
+            }
+        }
+
+        if (bestIndex < 0)
+            return false;
+
+        escapeTarget = GetCellCenter(
+            bestIndex % CellCount,
+            bestIndex / CellCount);
+        return (escapeTarget - from).sqrMagnitude > 0.0001f;
+    }
+
+    /// <summary>
+    /// Keeps the shared flow field clear enough for the largest enemy currently in the scene.
+    /// </summary>
+    public static void RegisterAgentClearance(Component agent, float radius)
+    {
+        if (agent == null)
+            return;
+
+        agentClearances[agent] = Mathf.Max(DefaultClearanceRadius, radius);
+        RefreshClearanceRadius();
+    }
+
+    public static void UnregisterAgentClearance(Component agent)
+    {
+        if (agent != null && agentClearances.Remove(agent))
+            RefreshClearanceRadius();
+    }
+
+    private static void RefreshClearanceRadius()
+    {
+        float largestRadius = DefaultClearanceRadius;
+        foreach (float radius in agentClearances.Values)
+            largestRadius = Mathf.Max(largestRadius, radius);
+
+        if (Mathf.Abs(largestRadius - clearanceRadius) <= 0.01f)
+            return;
+
+        clearanceRadius = largestRadius;
+        gridReady = false;
+        flowCellX = -1;
     }
 
     /// <summary>
@@ -152,10 +264,10 @@ public static class EnemyNavigation
                 continue;
 
             Bounds bounds = obstacle.bounds;
-            float minX = bounds.min.x - ClearanceRadius;
-            float maxX = bounds.max.x + ClearanceRadius;
-            float minY = bounds.min.y - ClearanceRadius;
-            float maxY = bounds.max.y + ClearanceRadius;
+            float minX = bounds.min.x - clearanceRadius;
+            float maxX = bounds.max.x + clearanceRadius;
+            float minY = bounds.min.y - clearanceRadius;
+            float maxY = bounds.max.y + clearanceRadius;
 
             int minCellX = Mathf.Clamp(
                 Mathf.FloorToInt((minX - gridOrigin.x) / CellSize), 0, CellCount - 1);
@@ -166,7 +278,7 @@ public static class EnemyNavigation
             int maxCellY = Mathf.Clamp(
                 Mathf.FloorToInt((maxY - gridOrigin.y) / CellSize), 0, CellCount - 1);
 
-            float clearanceSqr = ClearanceRadius * ClearanceRadius;
+            float clearanceSqr = clearanceRadius * clearanceRadius;
 
             for (int cellY = minCellY; cellY <= maxCellY; cellY++)
             {
@@ -359,6 +471,28 @@ public static class EnemyNavigation
         for (int i = 0; i < hitCount; i++)
         {
             if (IsObstacle(castHits[i].collider))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasActorClearanceAt(Vector2 position, Vector2 halfExtents)
+    {
+        const float padding = 0.05f;
+        Vector2 clearance = halfExtents + Vector2.one * padding;
+
+        for (int i = 0; i < obstacles.Count; i++)
+        {
+            Collider2D obstacle = obstacles[i];
+            if (!IsObstacle(obstacle))
+                continue;
+
+            Bounds bounds = obstacle.bounds;
+            if (position.x >= bounds.min.x - clearance.x &&
+                position.x <= bounds.max.x + clearance.x &&
+                position.y >= bounds.min.y - clearance.y &&
+                position.y <= bounds.max.y + clearance.y)
                 return false;
         }
 

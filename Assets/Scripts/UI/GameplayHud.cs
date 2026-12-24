@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public sealed class GameplayHud : MonoBehaviour
@@ -101,7 +102,8 @@ public sealed class GameplayHud : MonoBehaviour
 
     private void LateUpdate()
     {
-        bool visible = player && !player.IsDead && Time.timeScale > 0f;
+        bool isMainMenu = SceneManager.GetActiveScene().name == "MainMenu";
+        bool visible = !isMainMenu && player && !player.IsDead && Time.timeScale > 0f;
         display.alpha = visible ? 1f : 0f;
         if (!visible) return;
 

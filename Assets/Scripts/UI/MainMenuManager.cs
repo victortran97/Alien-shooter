@@ -1,10 +1,11 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using AlienCampaign;
 
 public sealed class MainMenuManager : MonoBehaviour
 {
-    [SerializeField] private string gameplayScene = "SampleScene";
+    [SerializeField] private string gameplayScene = "Boot";
     [SerializeField] private AudioClip menuMusic;
     [SerializeField] private GameObject mainPanel;
     [SerializeField] private Button startButton;
@@ -19,6 +20,9 @@ public sealed class MainMenuManager : MonoBehaviour
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        foreach (var hud in FindObjectsByType<GameplayHud>(
+                     FindObjectsInactive.Include, FindObjectsSortMode.None))
+            hud.gameObject.SetActive(false);
         overlay = MenuOverlay.Create(musicOverride: menuMusic);
         startButton.onClick.AddListener(StartGame);
         settingsButton.onClick.AddListener(OpenSettings);
@@ -40,7 +44,17 @@ public sealed class MainMenuManager : MonoBehaviour
     {
         if (loading) return;
         loading = true;
-        SceneManager.LoadScene(Application.CanStreamedLevelBeLoaded(gameplayScene) ? gameplayScene : "Boot");
+        if (Application.CanStreamedLevelBeLoaded(gameplayScene))
+        {
+            SceneManager.LoadScene(gameplayScene);
+            return;
+        }
+
+#if UNITY_EDITOR
+        StageLoader.Load(0);
+#else
+        SceneManager.LoadScene(Application.CanStreamedLevelBeLoaded("Boot") ? "Boot" : "SampleScene");
+#endif
     }
 
     private static void Quit()

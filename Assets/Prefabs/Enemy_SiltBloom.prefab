@@ -156,7 +156,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   maxHealth: 65
-  pickupDropChance: 0.3
+  pickupDropChance: 0.23
 --- !u!50 &5611770223169997186
 Rigidbody2D:
   serializedVersion: 5

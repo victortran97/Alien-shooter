@@ -11,7 +11,7 @@ public static class GameAudio
     {
         if (music)
         {
-            if (music.clip != loop)
+            if (loop && music.clip != loop)
             {
                 music.clip = loop;
                 music.Play();
@@ -30,7 +30,7 @@ public static class GameAudio
         AudioListener.volume = GetVolume(Channel.Main) / 100f;
         effects.volume = GetVolume(Channel.Sfx) / 100f;
         music.volume = GetVolume(Channel.Music) / 100f;
-        music.Play();
+        if (loop) music.Play();
     }
 
     public static int GetVolume(Channel channel) =>

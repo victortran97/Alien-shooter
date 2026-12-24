@@ -144,7 +144,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PickupItem
   type: 2
   amount: 35
-  magazines: 2
+  reserveAmmoAmount: 60
   bobHeight: 0.09
   bobSpeed: 2.4
   glowColor: {r: 1, g: 0.85490197, b: 0.33333334, a: 1}

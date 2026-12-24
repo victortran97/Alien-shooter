@@ -12,7 +12,7 @@ public class SpawnManager : MonoBehaviour
 
     [Header("References")]
     [SerializeField] private GameObject enemyPrefab;
-    [Tooltip("Danh sach loai enemy de spawn ngau nhien. Neu co, se uu tien hon enemyPrefab.")]
+    [Tooltip("Danh sach loai enemy de spawn ngau nhien. Lap lai prefab de tang ti le spawn. Neu co, se uu tien hon enemyPrefab.")]
     [SerializeField] private GameObject[] enemyPrefabs;
 
     [Header("Spawn Area")]
@@ -42,7 +42,11 @@ public class SpawnManager : MonoBehaviour
     [Header("Auto Spawn")]
     [SerializeField] private bool autoSpawn = true;
     [SerializeField] private float startDelay = 1f;
+    [Tooltip("Khoang nghi sau khi ket thuc mot dot spawn.")]
     [SerializeField] private float spawnInterval = 2f;
+    [SerializeField, Min(2)] private int enemiesPerWave = 6;
+    [Tooltip("Do tre giua tung enemy trong cung mot dot.")]
+    [SerializeField, Min(0.05f)] private float waveMemberInterval = 0.35f;
     [SerializeField] private int maxAliveEnemies = 10;
 
     private readonly List<EnemyHealth> aliveEnemies = new List<EnemyHealth>();
@@ -50,6 +54,11 @@ public class SpawnManager : MonoBehaviour
     private ContactFilter2D obstacleFilter;
 
     private float nextSpawnTime;
+    private int spawnedInWave;
+    private int currentWaveSize;
+    private int firstSpawnSector;
+    private int secondSpawnSector;
+    private bool waveActive;
 
     private void Awake()
     {
@@ -65,6 +74,12 @@ public class SpawnManager : MonoBehaviour
 
     private void Start()
     {
+        aliveEnemies.AddRange(
+            FindObjectsByType<EnemyHealth>(
+                FindObjectsInactive.Exclude,
+                FindObjectsSortMode.None
+            )
+        );
         nextSpawnTime = Time.time + startDelay;
     }
 
@@ -81,39 +96,112 @@ public class SpawnManager : MonoBehaviour
         maxPositionAttempts = Mathf.Max(1, maxPositionAttempts);
         startDelay = Mathf.Max(0f, startDelay);
         spawnInterval = Mathf.Max(0.05f, spawnInterval);
-        maxAliveEnemies = Mathf.Max(1, maxAliveEnemies);
+        enemiesPerWave = Mathf.Max(2, enemiesPerWave);
+        waveMemberInterval = Mathf.Max(0.05f, waveMemberInterval);
+        maxAliveEnemies = Mathf.Max(2, maxAliveEnemies);
     }
 
     private void Update()
     {
-        if (!autoSpawn || Time.timeScale == 0f)
+        if (Time.timeScale == 0f)
             return;
 
         if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
             return;
 
+        aliveEnemies.RemoveAll(enemy => enemy == null);
+
+        if (waveActive)
+        {
+            SpawnNextWaveMember();
+            return;
+        }
+
+        if (!autoSpawn)
+            return;
+
         if (Time.time < nextSpawnTime)
             return;
 
-        nextSpawnTime = Time.time + spawnInterval;
-
-        if (HasReachedEnemyLimit())
+        int freeSlots = maxAliveEnemies - aliveEnemies.Count;
+        // Never start a one-enemy wave: it could only approach from one side.
+        if (freeSlots < 2)
             return;
 
-        SpawnEnemy();
+        BeginWave(Mathf.Min(enemiesPerWave, freeSlots));
     }
 
     public void SpawnEnemy()
     {
+        if (waveActive)
+            return;
+
+        aliveEnemies.RemoveAll(enemy => enemy == null);
+        int freeSlots = maxAliveEnemies - aliveEnemies.Count;
+        if (freeSlots < 2)
+            return;
+
+        BeginWave(Mathf.Min(enemiesPerWave, freeSlots));
+    }
+
+    private void BeginWave(int waveSize)
+    {
+        currentWaveSize = Mathf.Max(2, waveSize);
+        spawnedInWave = 0;
+        firstSpawnSector = Random.Range(0, 8);
+
+        // Pick a second sector at least 90 degrees away from the first one.
+        int sectorOffset = Random.Range(2, 7);
+        secondSpawnSector = (firstSpawnSector + sectorOffset) % 8;
+        waveActive = true;
+
+        SpawnNextWaveMember();
+    }
+
+    private void SpawnNextWaveMember()
+    {
+        if (Time.time < nextSpawnTime)
+            return;
+
+        if (spawnedInWave >= currentWaveSize)
+        {
+            waveActive = false;
+            nextSpawnTime = Time.time + spawnInterval;
+            return;
+        }
+
+        aliveEnemies.RemoveAll(enemy => enemy == null);
+        if (aliveEnemies.Count >= maxAliveEnemies)
+            return;
+
+        // The first two enemies establish two distinct attack directions.
+        // Remaining enemies alternate between those same directions.
+        int sector = spawnedInWave % 2 == 0
+            ? firstSpawnSector
+            : secondSpawnSector;
+
+        if (!TrySpawnEnemy(sector))
+        {
+            // Retry the same side after a short delay if the spawn area is blocked.
+            nextSpawnTime = Time.time + waveMemberInterval;
+            return;
+        }
+
+        spawnedInWave++;
+        nextSpawnTime = Time.time + waveMemberInterval;
+    }
+
+    private bool TrySpawnEnemy(int sector)
+    {
         GameObject prefab = PickEnemyPrefab();
 
         if (prefab == null)
-            return;
+            return false;
 
-        if (!TryGetRandomSpawnPosition(out Vector2 spawnPosition))
+        if (!TryGetRandomSpawnPosition(sector, out Vector2 spawnPosition))
         {
             Debug.LogWarning("SpawnManager could not find a free spawn position.", this);
-            return;
+            return false;
         }
 
         GameObject spawnedEnemy = Instantiate(
@@ -128,9 +216,11 @@ public class SpawnManager : MonoBehaviour
         {
             aliveEnemies.Add(enemyHealth);
         }
+
+        return true;
     }
 
-    private bool TryGetRandomSpawnPosition(out Vector2 spawnPosition)
+    private bool TryGetRandomSpawnPosition(int sector, out Vector2 spawnPosition)
     {
         Vector2 playerPosition = PlayerHealth.Instance != null
             ? (Vector2)PlayerHealth.Instance.transform.position
@@ -142,7 +232,8 @@ public class SpawnManager : MonoBehaviour
 
             if (spawnAreaMode == SpawnAreaMode.AroundPlayer)
             {
-                float angle = Random.Range(0f, Mathf.PI * 2f);
+                float sectorCenter = sector * 45f;
+                float angle = (sectorCenter + Random.Range(-18f, 18f)) * Mathf.Deg2Rad;
                 float distance = Random.Range(minSpawnDistance, maxSpawnDistance);
 
                 candidate = playerPosition + new Vector2(
@@ -158,6 +249,9 @@ public class SpawnManager : MonoBehaviour
                 );
 
                 if (Vector2.Distance(candidate, playerPosition) < minDistanceFromPlayer)
+                    continue;
+
+                if (!IsInSpawnSector(candidate, playerPosition, sector))
                     continue;
             }
 
@@ -232,11 +326,15 @@ public class SpawnManager : MonoBehaviour
         return false;
     }
 
-    private bool HasReachedEnemyLimit()
+    private static bool IsInSpawnSector(Vector2 candidate, Vector2 playerPosition, int sector)
     {
-        aliveEnemies.RemoveAll(enemy => enemy == null);
+        Vector2 direction = candidate - playerPosition;
+        if (direction.sqrMagnitude < 0.001f)
+            return false;
 
-        return aliveEnemies.Count >= maxAliveEnemies;
+        float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+        float sectorCenter = sector * 45f;
+        return Mathf.Abs(Mathf.DeltaAngle(sectorCenter, angle)) <= 22.5f;
     }
 
 #if UNITY_EDITOR

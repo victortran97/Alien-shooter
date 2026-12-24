@@ -36,12 +36,12 @@ public class WeaponSwitcher : MonoBehaviour
         }
     }
 
-    /// <summary>Add reserve ammo to the weapon currently equipped, never to the other slot.</summary>
-    public int AddAmmoToCurrentWeapon(int magazines = 2)
+    /// <summary>Add a fixed amount of reserve ammo to the weapon currently equipped.</summary>
+    public int AddAmmoToCurrentWeapon(int amount = 60)
     {
         Weapon weapon = CurrentWeapon;
-        if (weapon == null || magazines <= 0) return 0;
-        return weapon.AddReserveAmmo(weapon.MagazineSize * magazines);
+        if (weapon == null || amount <= 0) return 0;
+        return weapon.AddReserveAmmo(amount);
     }
 
     /// <summary>Raised with (slot index, weapon) after the equipped weapon changes.</summary>

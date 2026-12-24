@@ -7,7 +7,7 @@ public sealed class PickupItem : MonoBehaviour
 
     [SerializeField] private PickupType type;
     [SerializeField, Min(1)] private int amount = 20;
-    [SerializeField, Min(1)] private int magazines = 2;
+    [SerializeField, Min(1)] private int reserveAmmoAmount = 60;
     [SerializeField, Min(0f)] private float bobHeight = 0.09f;
     [SerializeField, Min(0f)] private float bobSpeed = 2.4f;
     [SerializeField] private Color glowColor = Color.white;
@@ -58,7 +58,7 @@ public sealed class PickupItem : MonoBehaviour
                 break;
             case PickupType.Ammo:
                 var weapons = player.GetComponent<WeaponSwitcher>();
-                accepted = weapons && weapons.AddAmmoToCurrentWeapon(magazines) > 0;
+                accepted = weapons && weapons.AddAmmoToCurrentWeapon(reserveAmmoAmount) > 0;
                 break;
             default:
                 accepted = false;

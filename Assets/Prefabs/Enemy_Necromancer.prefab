@@ -122,7 +122,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   maxHealth: 80
-  pickupDropChance: 0.3
+  pickupDropChance: 0.23
 --- !u!114 &3373350740704024211
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -142,9 +142,9 @@ MonoBehaviour:
   moveSpeed: 2.8
   projectilePrefab: {fileID: 410297859815827429, guid: 2b4491bded975994a9113d556725bf83, type: 3}
   projectileDamage: 10
-  projectileSpeed: 5.5
-  attackCooldown: 1.8
-  windupDuration: 0.55
+  projectileSpeed: 6.6
+  attackCooldown: 1.5
+  windupDuration: 0.4
 --- !u!1 &1990950023843069385
 GameObject:
   m_ObjectHideFlags: 0

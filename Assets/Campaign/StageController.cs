@@ -14,14 +14,21 @@ namespace AlienCampaign
         public StageExit gate;
         public EnemyWaveDirector director;
         public Camera view;
+        public Texture2D rewardFrame;
         bool leaving, won;
         bool choosingBuff;
         readonly List<CampaignBuff> selectedBuffs = new();
-        CampaignBuff[] buffChoices = System.Array.Empty<CampaignBuff>();
+        CampaignReward[] rewardChoices = System.Array.Empty<CampaignReward>();
+        CampaignWeaponMod selectedWeaponMod;
+        CampaignWeaponMod lastOfferedWeaponMod;
+        GUIStyle panelTitleStyle, panelSubtitleStyle, categoryStyle;
+        GUIStyle cardNameStyle, cardDescriptionStyle, installButtonStyle;
+        Texture2D buttonNormal, buttonHover, buttonActive;
 
         IEnumerator Start()
         {
-            selectedBuffs.AddRange(PersistentGameManager.Restore(player, number));
+            selectedBuffs.AddRange(PersistentGameManager.Restore(
+                player, number, out selectedWeaponMod, out lastOfferedWeaponMod));
             yield return director.Run(player.transform);
             if (gate) gate.GetComponent<SpriteRenderer>().color = Color.green;
             else won = true;
@@ -32,8 +39,12 @@ namespace AlienCampaign
             if (leaving || choosingBuff || !director.Cleared || player.IsDead || !gate) return;
             if (number < 6)
             {
-                buffChoices = CampaignBuffs.RollChoices(selectedBuffs, player);
-                if (buffChoices.Length > 0)
+                rewardChoices = CampaignBuffs.RollRewards(
+                    selectedBuffs, selectedWeaponMod, lastOfferedWeaponMod, player);
+                foreach (CampaignReward reward in rewardChoices)
+                    if (reward.IsWeaponMod)
+                        lastOfferedWeaponMod = reward.WeaponMod;
+                if (rewardChoices.Length > 0)
                 {
                     choosingBuff = true;
                     Time.timeScale = 0f;
@@ -50,16 +61,25 @@ namespace AlienCampaign
             leaving = true;
             player.GetComponent<PlayerController>()?.SetCursorForUI(false);
             Time.timeScale = 1f;
-            PersistentGameManager.Save(player, number + 1, selectedBuffs);
+            PersistentGameManager.Save(
+                player, number + 1, selectedBuffs, selectedWeaponMod, lastOfferedWeaponMod);
             StageLoader.Load(number + 1);
         }
 
         void ChooseBuff(int index)
         {
-            if (!choosingBuff || index < 0 || index >= buffChoices.Length) return;
-            CampaignBuff chosen = buffChoices[index];
-            selectedBuffs.Add(chosen);
-            CampaignBuffs.ApplySelection(player, chosen);
+            if (!choosingBuff || index < 0 || index >= rewardChoices.Length) return;
+            CampaignReward chosen = rewardChoices[index];
+            if (chosen.IsWeaponMod)
+            {
+                selectedWeaponMod = chosen.WeaponMod;
+                lastOfferedWeaponMod = chosen.WeaponMod;
+            }
+            else
+            {
+                selectedBuffs.Add(chosen.Buff);
+                CampaignBuffs.ApplySelection(player, chosen.Buff);
+            }
             choosingBuff = false;
             LoadNextStage();
         }
@@ -105,46 +125,164 @@ namespace AlienCampaign
 
         void DrawBuffChoice()
         {
-            GUI.color = new Color(0f, 0f, 0f, 0.78f);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            float scale = Mathf.Clamp(Mathf.Min(Screen.width / 1440f, Screen.height / 900f), 0.72f, 1.15f);
+            EnsureRewardStyles(scale);
 
-            float cardWidth = Mathf.Min(250f, (Screen.width - 80f) / buffChoices.Length);
-            float cardHeight = 178f;
-            float gap = 16f;
-            float totalWidth = cardWidth * buffChoices.Length + gap * (buffChoices.Length - 1);
-            float left = (Screen.width - totalWidth) * 0.5f;
-            float top = (Screen.height - cardHeight) * 0.5f;
+            DrawRect(new Rect(0, 0, Screen.width, Screen.height), new Color(0.015f, 0.035f, 0.045f, 0.86f));
 
-            GUI.Label(new Rect(0, top - 74f, Screen.width, 32f),
-                "EXIT ZONE REACHED — SELECT ONE BUFF", CenteredStyle(22, FontStyle.Bold));
-            GUI.Label(new Rect(0, top - 40f, Screen.width, 24f),
-                "Your choice lasts for the rest of this run.", CenteredStyle(14, FontStyle.Normal));
+            float panelWidth = Mathf.Min(Screen.width - 40f, 1120f * scale);
+            float panelHeight = Mathf.Min(Screen.height - 32f, 620f * scale);
+            var panel = new Rect(
+                (Screen.width - panelWidth) * 0.5f,
+                (Screen.height - panelHeight) * 0.5f,
+                panelWidth,
+                panelHeight);
+            DrawRect(panel, new Color32(9, 22, 29, 250));
+            DrawRect(new Rect(panel.x, panel.y, panel.width, 3f * scale), new Color32(80, 207, 218, 255));
+            DrawRect(new Rect(panel.x, panel.y, 2f, panel.height), new Color32(65, 119, 131, 255));
+            DrawRect(new Rect(panel.xMax - 2f, panel.y, 2f, panel.height), new Color32(65, 119, 131, 255));
+            DrawRect(new Rect(panel.x, panel.yMax - 2f, panel.width, 2f), new Color32(65, 119, 131, 255));
 
-            for (int i = 0; i < buffChoices.Length; i++)
+            float pad = 30f * scale;
+            GUI.Label(new Rect(panel.x + pad, panel.y + 24f * scale, panel.width - pad * 2f, 38f * scale),
+                "FIELD REQUISITION", panelTitleStyle);
+            GUI.Label(new Rect(panel.x + pad, panel.y + 66f * scale, panel.width - pad * 2f, 28f * scale),
+                "EXIT ZONE REACHED  /  SELECT ONE UPGRADE", panelSubtitleStyle);
+            DrawRect(new Rect(panel.x + pad, panel.y + 108f * scale, panel.width - pad * 2f, 1f),
+                new Color32(54, 91, 101, 255));
+
+            float gap = 18f * scale;
+            float cardWidth = (panel.width - pad * 2f - gap * (rewardChoices.Length - 1)) / rewardChoices.Length;
+            float cardHeight = Mathf.Min(430f * scale, panel.height - 170f * scale);
+            float cardTop = panel.y + 130f * scale;
+            float left = panel.x + pad;
+
+            for (int i = 0; i < rewardChoices.Length; i++)
             {
                 float x = left + i * (cardWidth + gap);
-                var rect = new Rect(x, top, cardWidth, cardHeight);
-                GUI.Box(rect, GUIContent.none);
-                GUI.Label(new Rect(x + 12f, top + 20f, cardWidth - 24f, 42f),
-                    CampaignBuffs.Name(buffChoices[i]), CenteredStyle(18, FontStyle.Bold));
-                GUI.Label(new Rect(x + 18f, top + 67f, cardWidth - 36f, 62f),
-                    CampaignBuffs.Description(buffChoices[i]), CenteredStyle(14, FontStyle.Normal));
-                if (GUI.Button(new Rect(x + 22f, top + cardHeight - 47f, cardWidth - 44f, 32f), "SELECT"))
+                var rect = new Rect(x, cardTop, cardWidth, cardHeight);
+                CampaignReward reward = rewardChoices[i];
+                bool isMod = reward.IsWeaponMod;
+                Color accent = isMod
+                    ? new Color32(246, 173, 73, 255)
+                    : new Color32(76, 213, 220, 255);
+                if (rewardFrame)
+                    GUI.DrawTexture(rect, rewardFrame, ScaleMode.StretchToFill, true);
+                else
+                {
+                    DrawRect(rect, new Color32(12, 31, 39, 255));
+                    DrawRect(new Rect(rect.x, rect.y, rect.width, 2f), accent);
+                    DrawRect(new Rect(rect.x, rect.y, 2f, rect.height), accent);
+                }
+                DrawRect(new Rect(rect.x + 14f * scale, rect.y + 15f * scale,
+                    rect.width - 28f * scale, 2f * scale), accent);
+
+                string category = reward.IsWeaponMod
+                    ? $"WEAPON MOD · {(reward.WeaponMod == CampaignWeaponMod.SplitShot ? "VECTOR" : "SCAR")}"
+                    : "FIELD BUFF";
+                string name = reward.IsWeaponMod
+                    ? CampaignBuffs.Name(reward.WeaponMod)
+                    : CampaignBuffs.Name(reward.Buff);
+                string description = reward.IsWeaponMod
+                    ? CampaignBuffs.Description(reward.WeaponMod)
+                    : CampaignBuffs.Description(reward.Buff);
+                GUI.color = accent;
+                GUI.Label(new Rect(x + 18f * scale, cardTop + 34f * scale,
+                    cardWidth - 36f * scale, 24f * scale), category, categoryStyle);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(x + 18f * scale, cardTop + 78f * scale,
+                    cardWidth - 36f * scale, 72f * scale), name, cardNameStyle);
+                DrawRect(new Rect(x + cardWidth * 0.22f, cardTop + 156f * scale,
+                    cardWidth * 0.56f, 1f), new Color32(76, 111, 119, 255));
+                GUI.Label(new Rect(x + 25f * scale, cardTop + 176f * scale,
+                    cardWidth - 50f * scale, cardHeight - 260f * scale), description, cardDescriptionStyle);
+
+                var buttonRect = new Rect(
+                    x + 24f * scale,
+                    cardTop + cardHeight - 64f * scale,
+                    cardWidth - 48f * scale,
+                    42f * scale);
+                GUI.color = Color.white;
+                if (GUI.Button(buttonRect, isMod ? "INSTALL MOD" : "SELECT BUFF", installButtonStyle))
                     ChooseBuff(i);
+                GUI.color = Color.white;
             }
+
+            GUI.Label(new Rect(panel.x + pad, panel.yMax - 36f * scale, panel.width - pad * 2f, 20f * scale),
+                "UPGRADES PERSIST FOR THIS RUN", panelSubtitleStyle);
         }
 
-        static GUIStyle CenteredStyle(int size, FontStyle fontStyle)
+        void EnsureRewardStyles(float scale)
+        {
+            if (panelTitleStyle == null)
+            {
+                panelTitleStyle = MakeStyle(TextAnchor.MiddleLeft, FontStyle.Bold, new Color32(231, 245, 246, 255));
+                panelSubtitleStyle = MakeStyle(TextAnchor.MiddleLeft, FontStyle.Normal, new Color32(144, 178, 185, 255));
+                categoryStyle = MakeStyle(TextAnchor.MiddleCenter, FontStyle.Bold, Color.white);
+                cardNameStyle = MakeStyle(TextAnchor.MiddleCenter, FontStyle.Bold, new Color32(239, 248, 248, 255));
+                cardDescriptionStyle = MakeStyle(TextAnchor.MiddleCenter, FontStyle.Normal, new Color32(188, 211, 214, 255));
+                installButtonStyle = new GUIStyle(GUI.skin.button)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold,
+                    border = new RectOffset(8, 8, 8, 8),
+                    normal = { textColor = new Color32(10, 29, 36, 255) },
+                    hover = { textColor = new Color32(10, 29, 36, 255) },
+                    active = { textColor = new Color32(10, 29, 36, 255) },
+                    focused = { textColor = new Color32(10, 29, 36, 255) }
+                };
+                buttonNormal = SolidTexture(new Color32(92, 207, 213, 255));
+                buttonHover = SolidTexture(new Color32(139, 232, 230, 255));
+                buttonActive = SolidTexture(new Color32(61, 164, 174, 255));
+                installButtonStyle.normal.background = buttonNormal;
+                installButtonStyle.hover.background = buttonHover;
+                installButtonStyle.active.background = buttonActive;
+                installButtonStyle.focused.background = buttonHover;
+            }
+
+            panelTitleStyle.fontSize = Mathf.RoundToInt(27f * scale);
+            panelSubtitleStyle.fontSize = Mathf.RoundToInt(14f * scale);
+            categoryStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            cardNameStyle.fontSize = Mathf.RoundToInt(25f * scale);
+            cardDescriptionStyle.fontSize = Mathf.RoundToInt(17f * scale);
+            installButtonStyle.fontSize = Mathf.RoundToInt(15f * scale);
+        }
+
+        GUIStyle MakeStyle(TextAnchor alignment, FontStyle fontStyle, Color textColor)
         {
             return new GUIStyle(GUI.skin.label)
             {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = size,
+                alignment = alignment,
                 fontStyle = fontStyle,
                 wordWrap = true,
-                normal = { textColor = Color.white }
+                normal = { textColor = textColor }
             };
+        }
+
+        Texture2D SolidTexture(Color color)
+        {
+            var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            texture.SetPixel(0, 0, color);
+            texture.Apply();
+            return texture;
+        }
+
+        void DrawRect(Rect rect, Color color)
+        {
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
+        void OnDestroy()
+        {
+            if (buttonNormal) Destroy(buttonNormal);
+            if (buttonHover) Destroy(buttonHover);
+            if (buttonActive) Destroy(buttonActive);
         }
     }
 }

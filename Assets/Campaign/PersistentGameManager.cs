@@ -8,8 +8,15 @@ namespace AlienCampaign
         const int PostMapThreeReserveAmmo = 200;
         int health, armor, destination;
         CampaignBuff[] buffs;
+        CampaignWeaponMod weaponMod;
+        CampaignWeaponMod lastOfferedWeaponMod;
 
-        public static void Save(PlayerHealth player, int next, IList<CampaignBuff> selectedBuffs)
+        public static void Save(
+            PlayerHealth player,
+            int next,
+            IList<CampaignBuff> selectedBuffs,
+            CampaignWeaponMod selectedWeaponMod,
+            CampaignWeaponMod lastOfferedMod)
         {
             var bridge = new GameObject("Campaign transfer").AddComponent<PersistentGameManager>();
             DontDestroyOnLoad(bridge.gameObject);
@@ -19,12 +26,20 @@ namespace AlienCampaign
             bridge.buffs = selectedBuffs != null
                 ? new List<CampaignBuff>(selectedBuffs).ToArray()
                 : System.Array.Empty<CampaignBuff>();
+            bridge.weaponMod = selectedWeaponMod;
+            bridge.lastOfferedWeaponMod = lastOfferedMod;
         }
 
-        public static CampaignBuff[] Restore(PlayerHealth player, int stage)
+        public static CampaignBuff[] Restore(
+            PlayerHealth player,
+            int stage,
+            out CampaignWeaponMod selectedWeaponMod,
+            out CampaignWeaponMod lastOfferedWeaponMod)
         {
             var bridge = FindAnyObjectByType<PersistentGameManager>();
             CampaignBuff[] selectedBuffs = System.Array.Empty<CampaignBuff>();
+            selectedWeaponMod = CampaignWeaponMod.None;
+            lastOfferedWeaponMod = CampaignWeaponMod.None;
             if (bridge)
             {
                 if (bridge.destination == stage)
@@ -32,6 +47,8 @@ namespace AlienCampaign
                     player.currentHealth = bridge.health;
                     player.currentArmor = bridge.armor;
                     selectedBuffs = bridge.buffs ?? System.Array.Empty<CampaignBuff>();
+                    selectedWeaponMod = bridge.weaponMod;
+                    lastOfferedWeaponMod = bridge.lastOfferedWeaponMod;
                     player.healthUI.UpdateHealth(player.CurrentHealth);
                     player.armorUI.UpdateArmor(player.CurrentArmor);
                 }
@@ -48,7 +65,8 @@ namespace AlienCampaign
 
             var weapons = player.GetComponentInChildren<WeaponSwitcher>(true);
             var controller = player.GetComponent<PlayerController>();
-            CampaignBuffs.ApplyCampaignStats(player, weapons, controller, selectedBuffs);
+            CampaignBuffs.ApplyCampaignStats(
+                player, weapons, controller, selectedBuffs, selectedWeaponMod);
             return selectedBuffs;
         }
     }

@@ -290,6 +290,7 @@ GameObject:
   - component: {fileID: 6112450428093851702}
   - component: {fileID: 2422614797183344417}
   - component: {fileID: 5180448134225199283}
+  - component: {fileID: 1455452929351533836}
   m_Layer: 0
   m_Name: CorePlaceholder
   m_TagString: Enemy
@@ -433,7 +434,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 277329712b5240843978924a9b1b29e6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
-  maxHealth: 2400
+  maxHealth: 8000
 --- !u!50 &2422614797183344417
 Rigidbody2D:
   serializedVersion: 5
@@ -475,6 +476,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyAI
   player: {fileID: 0}
   attackRange: 1.95
-  moveSpeed: 4.2
+  moveSpeed: 5
   attackDamage: 10
   attackCooldown: 1
+--- !u!114 &1455452929351533836
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8905416839761486240}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34fcbb77debe74c82b156e035459c008, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CoreBossCombat
+  dashCooldown: 4
+  dashSpeed: 15
+  dashDuration: 0.45
+  dashDamage: 35
+  dashMinDistance: 3
+  dashMaxDistance: 12
+  dashHitRadius: 1.7
+  fireballCooldown: 5
+  fireballMinDistance: 9
+  fireballWaves: 5
+  fireballsPerWave: 8
+  fireballWaveInterval: 0.28
+  fireballSpeed: 6
+  fireballDamage: 14
+  fireballLifetime: 4
+  fireballSpawnRadius: 1.55

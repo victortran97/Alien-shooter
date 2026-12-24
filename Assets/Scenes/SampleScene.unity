@@ -1948,6 +1948,8 @@ MonoBehaviour:
   - {fileID: 6792382252668095363, guid: 265d87b7cbda6704abfdbb435b634d9d, type: 3}
   - {fileID: 3462524536549340388, guid: 13769cfcc5a24864690cdeb70c444f53, type: 3}
   - {fileID: 893323884707409849, guid: cd186a40994eb8a43b397943413d91b6, type: 3}
+  - {fileID: 893323884707409849, guid: cd186a40994eb8a43b397943413d91b6, type: 3}
+  - {fileID: 893323884707409849, guid: cd186a40994eb8a43b397943413d91b6, type: 3}
   spawnAreaMode: 0
   minSpawnDistance: 12
   maxSpawnDistance: 18

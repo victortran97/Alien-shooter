@@ -4,7 +4,7 @@ using UnityEngine;
 public class EnemyHealth : MonoBehaviour
 {
     [SerializeField] private int maxHealth = 100;
-    [SerializeField, Range(0f, 1f)] private float pickupDropChance = 0.30f;
+    [SerializeField, Range(0f, 1f)] private float pickupDropChance = 0.23f;
 
     private int currentHealth;
     private bool isDead;

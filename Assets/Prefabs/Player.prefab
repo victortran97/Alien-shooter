@@ -548,7 +548,7 @@ MonoBehaviour:
   firePoint: {fileID: 9156965921678842391}
   projectileSprite: {fileID: 21300000, guid: 943b07ac155e6084fb709857a9eaa98b, type: 3}
   fireRate: 12
-  damage: 32
+  damage: 22
   projectileSpeed: 18
   magazineSize: 60
   reserveAmmo: 120
@@ -810,7 +810,7 @@ MonoBehaviour:
   firePoint: {fileID: 9101505493572924233}
   projectileSprite: {fileID: 21300000, guid: 943b07ac155e6084fb709857a9eaa98b, type: 3}
   fireRate: 6
-  damage: 45
+  damage: 35
   projectileSpeed: 20
   magazineSize: 55
   reserveAmmo: 100

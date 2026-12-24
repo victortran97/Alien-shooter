@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using AlienCampaign;
 
 public class Weapon : MonoBehaviour
 {
@@ -14,9 +15,10 @@ public class Weapon : MonoBehaviour
     private AudioSource reloadAudio;
 
     [Header("Projectile")]
+    [Tooltip("Projectile visual carrier. Its bullet sprite is replaced by the energy-bolt visual.")]
     [SerializeField] private GameObject projectilePrefab;
     [SerializeField] private Transform firePoint;
-    [Tooltip("Optional. Replaces the projectile prefab's sprite for this weapon.")]
+    [Tooltip("Legacy bullet sprite reference; not used by the energy-bolt visual.")]
     [SerializeField] private Sprite projectileSprite;
 
     [Header("Stats")]
@@ -49,6 +51,8 @@ public class Weapon : MonoBehaviour
     private Coroutine reloadRoutine;
     private int baseDamage, baseMagazineSize, baseMaxReserveAmmo;
     private float baseReloadTime;
+    private bool splitShot;
+    private int additionalPierces;
 
     public string WeaponName => weaponName;
     public int MagazineSize => magazineSize;
@@ -86,7 +90,12 @@ public class Weapon : MonoBehaviour
         return added;
     }
 
-    public void ApplyCampaignBonuses(int reloadStacks, int magazineStacks, int damageStacks, int supplyStacks)
+    public void ApplyCampaignBonuses(
+        int reloadStacks,
+        int magazineStacks,
+        int damageStacks,
+        int supplyStacks,
+        CampaignWeaponMod weaponMod)
     {
         EnsureInitialized();
         int reloadCount = Mathf.Max(0, reloadStacks);
@@ -103,6 +112,8 @@ public class Weapon : MonoBehaviour
         int reserveBonus = magazineSize * supplyCount;
         maxReserveAmmo = baseMaxReserveAmmo + reserveBonus;
         reserveAmmo = Mathf.Min(maxReserveAmmo, reserveAmmo + reserveBonus);
+        splitShot = weaponName == "Vector" && weaponMod == CampaignWeaponMod.SplitShot;
+        additionalPierces = weaponName == "SCAR" && weaponMod == CampaignWeaponMod.PiercingRounds ? 1 : 0;
         NotifyAmmoChanged();
     }
 
@@ -232,13 +243,19 @@ public class Weapon : MonoBehaviour
         if (projectilePrefab == null || firePoint == null)
             return false;
 
-        GameObject projectileObject = Instantiate(projectilePrefab, firePoint.position, firePoint.rotation);
-        Projectile projectile = projectileObject.GetComponent<Projectile>();
-        if (projectile != null)
-            projectile.Initialize(damage, projectileSpeed);
-
-        if (projectileSprite != null && projectileObject.TryGetComponent(out SpriteRenderer projectileRenderer))
-            projectileRenderer.sprite = projectileSprite;
+        if (splitShot)
+        {
+            const float parallelOffset = 0.28f;
+            Vector3 sideOffset = firePoint.up * parallelOffset;
+            SpawnProjectile(firePoint.position - sideOffset, firePoint.rotation,
+                Mathf.Max(1, Mathf.RoundToInt(damage * 0.65f)));
+            SpawnProjectile(firePoint.position + sideOffset, firePoint.rotation,
+                Mathf.Max(1, Mathf.RoundToInt(damage * 0.65f)));
+        }
+        else
+        {
+            SpawnProjectile(firePoint.position, firePoint.rotation, damage);
+        }
 
         currentAmmo--;
         GameAudio.Shoot(shotSound);
@@ -246,6 +263,14 @@ public class Weapon : MonoBehaviour
         nextFireTime = Time.time + 1f / Mathf.Max(fireRate, 0.01f);
         NotifyAmmoChanged();
         return true;
+    }
+
+    private void SpawnProjectile(Vector3 position, Quaternion rotation, int shotDamage)
+    {
+        GameObject projectileObject = Instantiate(projectilePrefab, position, rotation);
+        Projectile projectile = projectileObject.GetComponent<Projectile>();
+        if (projectile != null)
+            projectile.Initialize(shotDamage, projectileSpeed, additionalPierces);
     }
 
     // ------------------------------------------------------------------

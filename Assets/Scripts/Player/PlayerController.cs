@@ -86,6 +86,7 @@
 
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 [RequireComponent(typeof(Rigidbody2D))]
 public class PlayerController : MonoBehaviour
@@ -185,6 +186,15 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (SceneManager.GetActiveScene().name == "MainMenu")
+        {
+            moveInput = Vector2.zero;
+            queuedUntil = -1f;
+            if (rb) rb.linearVelocity = Vector2.zero;
+            UpdateCrosshair();
+            return;
+        }
+
         UpdateCrosshair();
 
         if (Time.timeScale == 0f)
@@ -371,6 +381,15 @@ public class PlayerController : MonoBehaviour
         if (!crosshairActive)
             return;
 
+        if (SceneManager.GetActiveScene().name == "MainMenu")
+        {
+            cursorForUI = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+            Cursor.visible = true;
+            return;
+        }
+
         if (cursorForUI)
         {
             Cursor.lockState = CursorLockMode.None;
@@ -406,6 +425,9 @@ public class PlayerController : MonoBehaviour
 
     private void OnGUI()
     {
+        if (SceneManager.GetActiveScene().name == "MainMenu")
+            return;
+
         if (crosshairActive && Time.timeScale > 0f && crosshairTexture != null && Pointer.current != null)
         {
             // Input System pointer positions use a bottom-left origin; IMGUI uses top-left.

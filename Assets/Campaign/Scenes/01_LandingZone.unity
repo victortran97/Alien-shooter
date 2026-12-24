@@ -18088,6 +18088,7 @@ MonoBehaviour:
   gate: {fileID: 1173462689}
   director: {fileID: 1979750756}
   view: {fileID: 330585545}
+  rewardFrame: {fileID: 2800000, guid: 8433ddce92dc67645bc09e7820d39b6a, type: 3}
 --- !u!114 &1979750756
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18102,7 +18103,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AlienCampaign.EnemyWaveDirector
   delay: 1
   interval: 1.8
-  peak: 4
+  peak: 6
+  bonusEnemiesPerWave: 2
 --- !u!4 &1979750757
 Transform:
   m_ObjectHideFlags: 0

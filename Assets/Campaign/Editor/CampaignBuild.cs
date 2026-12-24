@@ -40,8 +40,9 @@ namespace AlienCampaign
             if (string.IsNullOrEmpty(path)) return;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = Enumerable.Range(0, StageLoader.Scenes.Length).Select(StageLoader.PathFor)
-                    .Append("Assets/Scenes/MainMenu.unity").ToArray(),
+                scenes = new[] { "Assets/Scenes/MainMenu.unity" }
+                    .Concat(Enumerable.Range(0, StageLoader.Scenes.Length).Select(StageLoader.PathFor))
+                    .ToArray(),
                 locationPathName = path,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None

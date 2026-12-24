@@ -383,7 +383,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc04e06c8106470799969ea796734246, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainMenuManager
-  gameplayScene: SampleScene
+  gameplayScene: Boot
   menuMusic: {fileID: 8300000, guid: 2872a9b6747d4c0b85e353bee317e131, type: 3}
   mainPanel: {fileID: 729799009}
   startButton: {fileID: 1134169586}

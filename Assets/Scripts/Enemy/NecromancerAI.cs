@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(EnemyHealth))]
@@ -18,7 +19,11 @@ public sealed class NecromancerAI : MonoBehaviour
     [SerializeField, Min(0f)] float windupDuration = 0.55f;
 
     Rigidbody2D body;
+    Collider2D bodyCollider;
     PlayerHealth targetHealth;
+    readonly List<Collider2D> wallContacts = new List<Collider2D>(4);
+    Vector2 wallEscapeTarget;
+    bool hasWallEscapeTarget;
     float targetAngle;
     float nextAttackTime;
     float fireAt;
@@ -38,6 +43,16 @@ public sealed class NecromancerAI : MonoBehaviour
     void Awake()
     {
         body = GetComponent<Rigidbody2D>();
+        bodyCollider = GetComponent<Collider2D>();
+        if (bodyCollider != null)
+            EnemyNavigation.RegisterAgentClearance(
+                this,
+                Mathf.Max(bodyCollider.bounds.extents.x, bodyCollider.bounds.extents.y));
+    }
+
+    void OnDestroy()
+    {
+        EnemyNavigation.UnregisterAgentClearance(this);
     }
 
     void Start()
@@ -79,6 +94,12 @@ public sealed class NecromancerAI : MonoBehaviour
         if (delta.sqrMagnitude > 0.0001f)
             targetAngle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
 
+        if (HasWallContact())
+        {
+            CancelWindup();
+            return;
+        }
+
         bool canSeeTarget = distance <= maximumRange &&
                             EnemyNavigation.HasClearAttackLine(body.position, player.position);
 
@@ -113,6 +134,31 @@ public sealed class NecromancerAI : MonoBehaviour
             return;
         }
 
+        if (HasWallContact())
+        {
+            CancelWindup();
+            if (!hasWallEscapeTarget)
+            {
+                hasWallEscapeTarget = EnemyNavigation.TryGetEscapeTarget(
+                    body.position,
+                    player.position,
+                    GetBodyHalfExtents(),
+                    out wallEscapeTarget);
+            }
+
+            Vector2 toEscapeTarget = hasWallEscapeTarget
+                ? wallEscapeTarget - body.position
+                : Vector2.zero;
+            Vector2 escapeDirection = toEscapeTarget.sqrMagnitude > 0.04f
+                ? toEscapeTarget.normalized
+                : Vector2.zero;
+            body.linearVelocity = escapeDirection * Mathf.Min(moveSpeed, 2f);
+            if (escapeDirection.sqrMagnitude > 0.001f)
+                targetAngle = Mathf.Atan2(escapeDirection.y, escapeDirection.x) * Mathf.Rad2Deg;
+            body.MoveRotation(targetAngle);
+            return;
+        }
+
         Vector2 delta = (Vector2)player.position - body.position;
         float distance = delta.magnitude;
         bool clear = EnemyNavigation.HasClearAttackLine(body.position, player.position);
@@ -138,6 +184,58 @@ public sealed class NecromancerAI : MonoBehaviour
         }
 
         body.MoveRotation(targetAngle);
+    }
+
+    void OnCollisionEnter2D(Collision2D collision)
+    {
+        TrackWallContact(collision.collider);
+    }
+
+    void OnCollisionStay2D(Collision2D collision)
+    {
+        TrackWallContact(collision.collider);
+    }
+
+    void OnCollisionExit2D(Collision2D collision)
+    {
+        wallContacts.Remove(collision.collider);
+        if (wallContacts.Count == 0)
+            hasWallEscapeTarget = false;
+    }
+
+    void TrackWallContact(Collider2D other)
+    {
+        if (other == null || other.isTrigger ||
+            other.GetComponentInParent<EnemyHealth>() != null ||
+            other.GetComponentInParent<PlayerHealth>() != null)
+            return;
+
+        if (!wallContacts.Contains(other))
+        {
+            wallContacts.Add(other);
+            hasWallEscapeTarget = false;
+        }
+    }
+
+    bool HasWallContact()
+    {
+        for (int i = wallContacts.Count - 1; i >= 0; i--)
+        {
+            Collider2D contact = wallContacts[i];
+            if (contact == null || !contact.enabled || !contact.gameObject.activeInHierarchy)
+                wallContacts.RemoveAt(i);
+        }
+
+        if (wallContacts.Count == 0)
+            hasWallEscapeTarget = false;
+        return wallContacts.Count > 0;
+    }
+
+    Vector2 GetBodyHalfExtents()
+    {
+        return bodyCollider != null
+            ? bodyCollider.bounds.extents
+            : Vector2.one * 0.5f;
     }
 
     void FireAtTarget()
