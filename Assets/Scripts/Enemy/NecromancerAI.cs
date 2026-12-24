@@ -94,14 +94,19 @@ public sealed class NecromancerAI : MonoBehaviour
         if (delta.sqrMagnitude > 0.0001f)
             targetAngle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
 
-        if (HasWallContact())
+        if (HasBlockingWallContact(player.position))
         {
             CancelWindup();
             return;
         }
 
+        bool enemyBlocksPath = EnemyNavigation.HasEnemyBlockingPath(
+            this,
+            body.position,
+            player.position);
         bool canSeeTarget = distance <= maximumRange &&
-                            EnemyNavigation.HasClearAttackLine(body.position, player.position);
+                            EnemyNavigation.HasClearAttackLine(body.position, player.position) &&
+                            !enemyBlocksPath;
 
         if (windingUp)
         {
@@ -134,7 +139,7 @@ public sealed class NecromancerAI : MonoBehaviour
             return;
         }
 
-        if (HasWallContact())
+        if (HasBlockingWallContact(player.position))
         {
             CancelWindup();
             if (!hasWallEscapeTarget)
@@ -162,14 +167,21 @@ public sealed class NecromancerAI : MonoBehaviour
         Vector2 delta = (Vector2)player.position - body.position;
         float distance = delta.magnitude;
         bool clear = EnemyNavigation.HasClearAttackLine(body.position, player.position);
+        bool enemyBlocksPath = EnemyNavigation.HasEnemyBlockingPath(
+            this,
+            body.position,
+            player.position);
 
         if (windingUp)
         {
             body.linearVelocity = Vector2.zero;
         }
-        else if (distance > preferredRange + 0.45f || !clear)
+        else if (distance > preferredRange + 0.45f || !clear || enemyBlocksPath)
         {
-            Vector2 direction = EnemyNavigation.GetChaseDirection(body.position, player.position);
+            Vector2 direction = EnemyNavigation.GetChaseDirection(
+                body.position,
+                player.position,
+                this);
             body.linearVelocity = direction * moveSpeed;
         }
         else if (distance < minimumRange)
@@ -217,18 +229,26 @@ public sealed class NecromancerAI : MonoBehaviour
         }
     }
 
-    bool HasWallContact()
+    bool HasBlockingWallContact(Vector2 playerPosition)
     {
+        bool hasBlockingContact = false;
+
         for (int i = wallContacts.Count - 1; i >= 0; i--)
         {
             Collider2D contact = wallContacts[i];
             if (contact == null || !contact.enabled || !contact.gameObject.activeInHierarchy)
+            {
                 wallContacts.RemoveAt(i);
+                continue;
+            }
+
+            if (EnemyNavigation.IsColliderBlockingPath(contact, body.position, playerPosition))
+                hasBlockingContact = true;
         }
 
-        if (wallContacts.Count == 0)
+        if (!hasBlockingContact)
             hasWallEscapeTarget = false;
-        return wallContacts.Count > 0;
+        return hasBlockingContact;
     }
 
     Vector2 GetBodyHalfExtents()

@@ -25,15 +25,24 @@ public static class EnemyNavigation
         public int Index;
     }
 
+    private struct EnemyDetourState
+    {
+        public float Angle;
+        public float LockUntil;
+    }
+
     private static readonly bool[] blocked = new bool[CellTotal];
     private static readonly float[] distance = new float[CellTotal];
     private static readonly sbyte[] nextX = new sbyte[CellTotal];
     private static readonly sbyte[] nextY = new sbyte[CellTotal];
     private static readonly List<HeapNode> heap = new List<HeapNode>(CellTotal);
     private static readonly List<Collider2D> obstacles = new List<Collider2D>();
+    private static readonly List<Collider2D> nearbyColliders = new List<Collider2D>(16);
     private static readonly List<RaycastHit2D> castHits = new List<RaycastHit2D>();
     private static readonly Dictionary<Component, float> agentClearances =
         new Dictionary<Component, float>();
+    private static readonly Dictionary<Component, EnemyDetourState> enemyDetours =
+        new Dictionary<Component, EnemyDetourState>();
 
     private static ContactFilter2D obstacleFilter;
     private static bool filterInitialized;
@@ -58,8 +67,10 @@ public static class EnemyNavigation
         nextGridRefreshTime = 0f;
         heap.Clear();
         obstacles.Clear();
+        nearbyColliders.Clear();
         castHits.Clear();
         agentClearances.Clear();
+        enemyDetours.Clear();
 
         for (int i = 0; i < CellTotal; i++)
         {
@@ -76,10 +87,21 @@ public static class EnemyNavigation
     /// </summary>
     public static Vector2 GetChaseDirection(Vector2 from, Vector2 to)
     {
+        return GetChaseDirection(from, to, null);
+    }
+
+    public static Vector2 GetChaseDirection(Vector2 from, Vector2 to, Component agent)
+    {
         Vector2 toTarget = to - from;
         float sqrDistance = toTarget.sqrMagnitude;
         if (sqrDistance < 0.0001f)
             return Vector2.zero;
+
+        if (agent != null &&
+            TryGetEnemyDetourDirection(agent, from, to, out Vector2 detourDirection))
+        {
+            return detourDirection;
+        }
 
         EnsureFlowField(to);
 
@@ -182,7 +204,11 @@ public static class EnemyNavigation
 
     public static void UnregisterAgentClearance(Component agent)
     {
-        if (agent != null && agentClearances.Remove(agent))
+        if (agent == null)
+            return;
+
+        enemyDetours.Remove(agent);
+        if (agentClearances.Remove(agent))
             RefreshClearanceRadius();
     }
 
@@ -206,6 +232,247 @@ public static class EnemyNavigation
     public static bool HasClearAttackLine(Vector2 from, Vector2 to)
     {
         return HasClearPath(from, to, 0.05f);
+    }
+
+    /// <summary>
+    /// Returns true only if this particular contacted obstacle blocks the direct path to the target.
+    /// Contacts beside the enemy do not count as a reason to run the wall-escape behavior.
+    /// </summary>
+    public static bool IsColliderBlockingPath(Collider2D candidate, Vector2 from, Vector2 to)
+    {
+        if (!IsObstacle(candidate))
+            return false;
+
+        Vector2 delta = to - from;
+        float pathLength = delta.magnitude;
+        if (pathLength < 0.001f)
+            return false;
+
+        EnsureFilter();
+        castHits.Clear();
+        int hitCount = Physics2D.CircleCast(
+            from,
+            0.05f,
+            delta / pathLength,
+            obstacleFilter,
+            castHits,
+            pathLength);
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            if (castHits[i].collider == candidate)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Checks whether another living enemy is physically in the direct approach lane.
+    /// </summary>
+    public static bool HasEnemyBlockingPath(Component agent, Vector2 from, Vector2 to)
+    {
+        if (agent == null)
+            return false;
+
+        Vector2 delta = to - from;
+        float pathLength = delta.magnitude;
+        if (pathLength < 0.001f)
+            return false;
+
+        EnsureFilter();
+        castHits.Clear();
+        int hitCount = Physics2D.CircleCast(
+            from,
+            0.05f,
+            delta / pathLength,
+            obstacleFilter,
+            castHits,
+            pathLength);
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            if (IsOtherLivingEnemy(castHits[i].collider, agent))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetEnemyDetourDirection(
+        Component agent,
+        Vector2 from,
+        Vector2 to,
+        out Vector2 direction)
+    {
+        direction = Vector2.zero;
+        Vector2 toTarget = to - from;
+        bool blockedByEnemy = HasEnemyBlockingPath(agent, from, to);
+        bool hasDetourState = enemyDetours.TryGetValue(agent, out EnemyDetourState detourState);
+        bool detourLocked = hasDetourState && Time.time < detourState.LockUntil;
+
+        if (!blockedByEnemy)
+        {
+            if (!detourLocked)
+                enemyDetours.Remove(agent);
+            return false;
+        }
+
+        float clearanceRadius = agentClearances.TryGetValue(agent, out float registeredRadius)
+            ? registeredRadius
+            : DefaultClearanceRadius;
+        float lookAhead = Mathf.Max(0.8f, clearanceRadius * 2.2f);
+        Vector2 towardTarget = toTarget.normalized;
+
+        if (detourLocked)
+        {
+            Vector2 cachedDirection = Quaternion.Euler(0f, 0f, detourState.Angle) * towardTarget;
+            if (IsDetourCandidateClear(
+                    agent,
+                    from,
+                    cachedDirection,
+                    clearanceRadius,
+                    lookAhead))
+            {
+                direction = cachedDirection;
+                return true;
+            }
+        }
+
+        float bestProgress = float.NegativeInfinity;
+        float bestAngle = 0f;
+        int preferredSide = detourLocked ? (detourState.Angle >= 0f ? 1 : -1) : 0;
+        const float candidateAngleStep = 30f;
+
+        for (int step = 1; step <= 5; step++)
+        {
+            float angle = candidateAngleStep * step;
+            float firstAngle = preferredSide < 0 ? -angle : angle;
+            float secondAngle = -firstAngle;
+            TryDetourCandidate(agent, from, towardTarget, clearanceRadius, lookAhead, firstAngle,
+                ref bestProgress, ref bestAngle, ref direction);
+            TryDetourCandidate(agent, from, towardTarget, clearanceRadius, lookAhead, secondAngle,
+                ref bestProgress, ref bestAngle, ref direction);
+        }
+
+        if (direction.sqrMagnitude > 0.001f)
+        {
+            float lockUntil = detourLocked
+                ? detourState.LockUntil
+                : Time.time + 0.4f;
+            enemyDetours[agent] = new EnemyDetourState
+            {
+                Angle = bestAngle,
+                LockUntil = lockUntil
+            };
+            return true;
+        }
+
+        if (detourLocked)
+        {
+            direction = Quaternion.Euler(0f, 0f, detourState.Angle) * towardTarget;
+            return true;
+        }
+
+        enemyDetours.Remove(agent);
+        return false;
+    }
+
+    private static void TryDetourCandidate(
+        Component agent,
+        Vector2 from,
+        Vector2 towardTarget,
+        float clearanceRadius,
+        float lookAhead,
+        float angle,
+        ref float bestProgress,
+        ref float bestAngle,
+        ref Vector2 bestDirection)
+    {
+        Vector2 candidateDirection = Quaternion.Euler(0f, 0f, angle) * towardTarget;
+
+        if (!IsDetourCandidateClear(agent, from, candidateDirection, clearanceRadius, lookAhead))
+        {
+            return;
+        }
+
+        float progress = Vector2.Dot(candidateDirection, towardTarget);
+        if (progress <= bestProgress)
+            return;
+
+        bestProgress = progress;
+        bestAngle = angle;
+        bestDirection = candidateDirection;
+    }
+
+    private static bool IsDetourCandidateClear(
+        Component agent,
+        Vector2 from,
+        Vector2 direction,
+        float clearanceRadius,
+        float lookAhead)
+    {
+        Vector2 candidatePosition = from + direction * lookAhead;
+        return HasClearPath(from, candidatePosition, 0.05f) &&
+               HasAgentClearanceAt(candidatePosition, clearanceRadius, agent);
+    }
+
+    private static bool HasAgentClearanceAt(Vector2 position, float radius, Component agent)
+    {
+        EnsureFilter();
+        nearbyColliders.Clear();
+        Physics2D.OverlapCircle(position, radius, obstacleFilter, nearbyColliders);
+
+        for (int i = 0; i < nearbyColliders.Count; i++)
+        {
+            Collider2D candidate = nearbyColliders[i];
+            if (IsAgentBlocker(candidate, agent))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsAgentBlocker(Collider2D candidate, Component agent)
+    {
+        if (candidate == null || !candidate.enabled ||
+            !candidate.gameObject.activeInHierarchy || candidate.isTrigger)
+        {
+            return false;
+        }
+
+        if (candidate.GetComponentInParent<PlayerHealth>() != null)
+            return false;
+
+        EnemyHealth enemyHealth = candidate.GetComponentInParent<EnemyHealth>();
+        if (enemyHealth != null)
+        {
+            EnemyHealth agentHealth = agent != null
+                ? agent.GetComponentInParent<EnemyHealth>()
+                : null;
+            return enemyHealth != agentHealth && !enemyHealth.IsDead;
+        }
+
+        Transform agentTransform = agent != null ? agent.transform : null;
+        return agentTransform == null ||
+               (candidate.transform != agentTransform &&
+                !candidate.transform.IsChildOf(agentTransform));
+    }
+
+    private static bool IsOtherLivingEnemy(Collider2D candidate, Component agent)
+    {
+        if (candidate == null || !candidate.enabled ||
+            !candidate.gameObject.activeInHierarchy || candidate.isTrigger)
+        {
+            return false;
+        }
+
+        EnemyHealth enemyHealth = candidate.GetComponentInParent<EnemyHealth>();
+        if (enemyHealth == null || enemyHealth.IsDead)
+            return false;
+
+        EnemyHealth agentHealth = agent.GetComponentInParent<EnemyHealth>();
+        return enemyHealth != agentHealth;
     }
 
     private static void EnsureFlowField(Vector2 target)

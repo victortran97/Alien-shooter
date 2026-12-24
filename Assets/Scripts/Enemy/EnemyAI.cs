@@ -90,7 +90,7 @@ public class EnemyAI : MonoBehaviour
         Vector2 toPlayer = (Vector2)player.position - rb.position;
         float sqrDistance = toPlayer.sqrMagnitude;
 
-        if (HasWallContact())
+        if (HasBlockingWallContact(player.position))
         {
             CancelAttackWindup();
             currentState = EnemyState.Chase;
@@ -134,7 +134,7 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
-        if (HasWallContact())
+        if (HasBlockingWallContact(player.position))
         {
             forcedMoveActive = false;
             if (!hasWallEscapeTarget)
@@ -177,7 +177,8 @@ public class EnemyAI : MonoBehaviour
         {
             Vector2 direction = EnemyNavigation.GetChaseDirection(
                 rb.position,
-                player.position
+                player.position,
+                this
             );
 
             UpdateTargetAngle(direction);
@@ -241,18 +242,26 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
-    private bool HasWallContact()
+    private bool HasBlockingWallContact(Vector2 playerPosition)
     {
+        bool hasBlockingContact = false;
+
         for (int i = wallContacts.Count - 1; i >= 0; i--)
         {
             Collider2D contact = wallContacts[i];
             if (contact == null || !contact.enabled || !contact.gameObject.activeInHierarchy)
+            {
                 wallContacts.RemoveAt(i);
+                continue;
+            }
+
+            if (EnemyNavigation.IsColliderBlockingPath(contact, rb.position, playerPosition))
+                hasBlockingContact = true;
         }
 
-        if (wallContacts.Count == 0)
+        if (!hasBlockingContact)
             hasWallEscapeTarget = false;
-        return wallContacts.Count > 0;
+        return hasBlockingContact;
     }
 
     private Vector2 GetBodyHalfExtents()
@@ -276,7 +285,8 @@ public class EnemyAI : MonoBehaviour
     private bool CanAttack(float sqrDistance)
     {
         return sqrDistance <= attackRange * attackRange &&
-               EnemyNavigation.HasClearAttackLine(rb.position, player.position);
+               EnemyNavigation.HasClearAttackLine(rb.position, player.position) &&
+               !EnemyNavigation.HasEnemyBlockingPath(this, rb.position, player.position);
     }
 
     private void Attack()

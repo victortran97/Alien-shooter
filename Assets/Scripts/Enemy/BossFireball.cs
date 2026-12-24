@@ -19,6 +19,8 @@ public sealed class BossFireball : MonoBehaviour
     {
         GameObject fireball = new GameObject("Boss Fireball");
         fireball.transform.position = position;
+        if (direction.sqrMagnitude > 0.001f)
+            fireball.transform.up = direction.normalized;
 
         Rigidbody2D rb = fireball.AddComponent<Rigidbody2D>();
         rb.gravityScale = 0f;
@@ -33,7 +35,7 @@ public sealed class BossFireball : MonoBehaviour
 
         SpriteRenderer renderer = fireball.AddComponent<SpriteRenderer>();
         renderer.sprite = GetFireballSprite();
-        renderer.color = new Color(1f, 0.48f, 0.12f, 1f);
+        renderer.color = Color.white;
         renderer.sortingOrder = 20;
 
         BossFireball projectile = fireball.AddComponent<BossFireball>();
@@ -97,22 +99,41 @@ public sealed class BossFireball : MonoBehaviour
         const int size = 16;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
         {
-            name = "Runtime Boss Fireball",
+            name = "Pixel Boss Fireball",
             filterMode = FilterMode.Point,
             wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.HideAndDontSave
         };
 
         Color[] pixels = new Color[size * size];
-        Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+        int[] left = { 7, 6, 5, 4, 3, 2, 2, 1, 1, 1, 2, 2, 3, 4, 6, 7 };
+        int[] right = { 8, 9, 10, 11, 12, 13, 13, 14, 14, 14, 13, 13, 12, 11, 9, 8 };
 
         for (int y = 0; y < size; y++)
         {
             for (int x = 0; x < size; x++)
             {
-                float distance = Vector2.Distance(new Vector2(x, y), center);
-                float alpha = Mathf.Clamp01((7.5f - distance) * 2f);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                if (x < left[y] || x > right[y])
+                    continue;
+
+                bool edge = x == left[y] || x == right[y] ||
+                    (y > 0 && (x < left[y - 1] || x > right[y - 1])) ||
+                    (y < size - 1 && (x < left[y + 1] || x > right[y + 1]));
+
+                Color color;
+                if (edge)
+                    color = new Color(0.78f, 0.12f, 0.035f, 1f);
+                else if (x >= 6 && x <= 9 && y >= 5 && y <= 10)
+                    color = new Color(1f, 0.96f, 0.45f, 1f);
+                else if (x >= 5 && x <= 10 && y >= 4 && y <= 11)
+                    color = new Color(1f, 0.58f, 0.08f, 1f);
+                else
+                    color = new Color(1f, 0.27f, 0.035f, 1f);
+
+                if ((x == 7 || x == 8) && (y == 7 || y == 8))
+                    color = new Color(1f, 1f, 0.86f, 1f);
+
+                pixels[y * size + x] = color;
             }
         }
 
@@ -124,7 +145,7 @@ public sealed class BossFireball : MonoBehaviour
             new Vector2(0.5f, 0.5f),
             16f
         );
-        fireballSprite.name = "Runtime Boss Fireball";
+        fireballSprite.name = "Pixel Boss Fireball";
         fireballSprite.hideFlags = HideFlags.HideAndDontSave;
         return fireballSprite;
     }

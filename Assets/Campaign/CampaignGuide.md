@@ -2,7 +2,7 @@
 
 Open `Assets/Scenes/MainMenu.unity` and press Play to see the start menu; choose **START GAME** to begin the campaign. For direct stage testing, open `Assets/Campaign/Scenes/Boot.unity` or a numbered scene. The Windows campaign build also starts at the main menu; create it with **Tools → Alien Shooter → Build Windows Campaign**, targeting an empty output folder.
 
-Clear all waves and enter the green gate. The screen edge label points toward the nearest live enemy or unlocked exit. The recovery interval between groups is 2.5 seconds. Press **F5** to restart a stage with full health, or **Enter** after defeat to retry. Enter after victory begins another run.
+Clear all waves and enter the green gate. After the waves are cleared, the screen edge marker points toward the exit; no hostile-direction markers are shown. The recovery interval between groups is 2.5 seconds. Press **F5** to restart a stage with full health, or **Enter** after defeat to retry. Enter after victory begins another run.
 
 | Area | Size | Waves | Exit (X,Y) |
 |---|---|---|---|
@@ -38,7 +38,7 @@ Maps 1–3 now add 2, 3 and 3 extra enemies to every wave respectively, bringing
 - The named stage root holds `StageController` and `EnemyWaveDirector`. Expand its wave groups to move spawn markers. Each marker specifies its own **wave number** and **enemy prefab**. The hierarchy names are organizational.
 - A wave deploys up to the peak simultaneously. Interval applies only to overflow or delayed spawns. Maps 1–3 also add a few extra enemies at runtime near clear marker positions. The director replaces random spawning for these scenes.
 - Regular markers use the animated `Assets/Prefabs/Enemy_*.prefab` assets. Their melee AI can route around solid cover.
-- The Core boss at (26,30) has 8000 health, moves at 5 units/second, dashes into the player every 4 seconds when in range after its fireball volley, and emits five rotating rings of eight runtime fireballs every 5 seconds only at long range. It uses the `boss_demon_slime_FREE_v1.0` art for idle, walk, cleave, hit and death animations, flipping horizontally to face left. The player starts at (26,9).
+- The Core boss at (26,30) has 8000 health, moves at 6 units/second, dashes into the player every 3 seconds when in range after its fireball volley, and emits five rotating rings of eight runtime fireballs every 5 seconds only at long range. It uses the `boss_demon_slime_FREE_v1.0` art for idle, walk, cleave, hit and death animations, flipping horizontally to face left. The player starts at (26,9).
 - Landing Zone uses `Assets/Campaign/Outpost` prefabs. Fortifications and cargo provide solid cover; helipad markings, beacons, ground details and scenery beyond the fence are decorative. Fuel drums do not explode. Contact shadows move with the solid props.
 - Storage Bay now uses tiled cargo-bay bulkheads and crate faces instead of the flat placeholder faces. Cargo stacks and storage racks use solid, non-triggering `BoxCollider2D` components; drains and floor marks remain decorative.
 - Crossroads uses laboratory bulkheads and equipment faces. Containment pods and research consoles are solid physical obstacles; diagnostic rails, beacons and floor markings remain decorative.

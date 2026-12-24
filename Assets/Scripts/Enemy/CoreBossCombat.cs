@@ -5,7 +5,7 @@ using UnityEngine;
 public sealed class CoreBossCombat : MonoBehaviour
 {
     [Header("Dash Attack")]
-    [SerializeField, Min(0.1f)] private float dashCooldown = 4f;
+    [SerializeField, Min(0.1f)] private float dashCooldown = 3f;
     [SerializeField, Min(0.1f)] private float dashSpeed = 15f;
     [SerializeField, Min(0.05f)] private float dashDuration = 0.45f;
     [SerializeField, Min(0f)] private float dashDamage = 35f;

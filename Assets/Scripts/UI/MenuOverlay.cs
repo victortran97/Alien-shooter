@@ -20,6 +20,7 @@ public sealed class MenuOverlay : MonoBehaviour
     [SerializeField] private AudioClip music, click, shot;
 
     private GameManager game;
+    private PlayerController player;
     private Action returnFromSettings;
     private bool leaving;
     private float previousScale;
@@ -28,6 +29,7 @@ public sealed class MenuOverlay : MonoBehaviour
     {
         var menu = Instantiate(Resources.Load<GameObject>("MenuOverlay")).GetComponent<MenuOverlay>();
         menu.game = owner;
+        menu.player = FindFirstObjectByType<PlayerController>();
         GameAudio.Initialize(musicOverride ? musicOverride : menu.music, menu.click, menu.shot);
         menu.audioTab.onClick.AddListener(() => menu.ShowTab(false));
         menu.controlsTab.onClick.AddListener(() => menu.ShowTab(true));
@@ -73,6 +75,7 @@ public sealed class MenuOverlay : MonoBehaviour
         }
         previousScale = Time.timeScale;
         Time.timeScale = 0f;
+        SetCursorForUI(true);
         Reveal(pauseFade);
         resume.Select();
     }
@@ -99,6 +102,13 @@ public sealed class MenuOverlay : MonoBehaviour
     {
         pausePanel.SetActive(false);
         Time.timeScale = previousScale;
+        SetCursorForUI(false);
+    }
+
+    private void SetCursorForUI(bool visible)
+    {
+        if (!player) player = FindFirstObjectByType<PlayerController>();
+        if (player) player.SetCursorForUI(visible);
     }
 
     private void OpenPauseSettings()
@@ -114,6 +124,7 @@ public sealed class MenuOverlay : MonoBehaviour
     public void OpenSettings(Action onBack)
     {
         returnFromSettings = onBack;
+        SetCursorForUI(true);
         Reveal(settingsFade);
         ShowTab(false, false);
         mainVolume.Select();
@@ -145,6 +156,7 @@ public sealed class MenuOverlay : MonoBehaviour
     {
         pausePanel.SetActive(false);
         settingsPanel.SetActive(false);
+        SetCursorForUI(true);
         kills.text = game.AliensKilled.ToString();
         int seconds = game.SurvivalSeconds;
         survival.text = $"{seconds / 60:00}:{seconds % 60:00}";
@@ -156,6 +168,7 @@ public sealed class MenuOverlay : MonoBehaviour
     {
         if (leaving) return;
         leaving = true;
+        SetCursorForUI(false);
         Time.timeScale = 1f;
         var scene = SceneManager.GetActiveScene();
 #if UNITY_EDITOR
@@ -173,6 +186,7 @@ public sealed class MenuOverlay : MonoBehaviour
     {
         if (leaving) return;
         leaving = true;
+        SetCursorForUI(false);
         Time.timeScale = 1f;
         SceneManager.LoadScene("MainMenu");
     }

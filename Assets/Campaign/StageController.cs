@@ -23,6 +23,7 @@ namespace AlienCampaign
         CampaignWeaponMod lastOfferedWeaponMod;
         GUIStyle panelTitleStyle, panelSubtitleStyle, categoryStyle;
         GUIStyle cardNameStyle, cardDescriptionStyle, installButtonStyle;
+        GUIStyle stageNameStyle, stageCountStyle, stageCountLabelStyle;
         Texture2D buttonNormal, buttonHover, buttonActive;
 
         IEnumerator Start()
@@ -105,22 +106,65 @@ namespace AlienCampaign
                 return;
             }
             if (Time.timeScale == 0f || player.IsDead) return;
-            string status = won ? "CORE SECURED   /   Enter to replay" :
-                director.Cleared ? "CLEAR   /   Reach the green gate" :
-                $"WAVE {director.Wave}    ·    {director.Remaining} LEFT";
-            GUI.Box(new Rect(Screen.width / 2f - 145, 8, 290, 43), $"{number:00}   {title}\n{status}");
-            if (won || player.IsDead) return;
-            Transform target = director.Cleared && gate ? gate.transform : director.Target;
-            if (!target) return;
+            DrawStageHeader();
+            if (won || !director.Cleared || !gate) return;
+            Transform target = gate.transform;
             var p = view.WorldToScreenPoint(target.position);
-            bool lastTarget = director.Remaining == 1;
-            if (!lastTarget && p.x > 0 && p.x < Screen.width && p.y > 0 && p.y < Screen.height) return;
+            if (p.x > 0 && p.x < Screen.width && p.y > 0 && p.y < Screen.height) return;
             float x = Mathf.Clamp(p.x, 42, Screen.width - 42);
             float y = Mathf.Clamp(Screen.height - p.y, 72, Screen.height - 32);
-            string label = director.Cleared ? "EXIT" :
-                director.HasLiveEnemies ? (lastTarget ? "LAST HOSTILE" : "HOSTILE") : "SPAWN";
-            float width = lastTarget ? 100 : 68;
-            GUI.Box(new Rect(x - width / 2f, y - 12, width, 24), label);
+            GUI.Box(new Rect(x - 34, y - 12, 68, 24), "EXIT");
+        }
+
+        void DrawStageHeader()
+        {
+            float scale = Mathf.Clamp(Mathf.Min(Screen.width / 1440f, Screen.height / 900f), 0.72f, 1.15f);
+            EnsureStageHeaderStyles(scale);
+
+            float margin = 12f * scale;
+            float width = Mathf.Min(500f * scale, Screen.width - margin * 2f);
+            float height = 64f * scale;
+            var panel = new Rect((Screen.width - width) * 0.5f, margin, width, height);
+            DrawRect(panel, new Color32(7, 18, 25, 238));
+            DrawRect(new Rect(panel.x, panel.y, panel.width, 2f * scale), new Color32(68, 208, 220, 255));
+            DrawRect(new Rect(panel.x, panel.y, 3f * scale, panel.height), new Color32(68, 208, 220, 255));
+            DrawRect(new Rect(panel.xMax - 1f, panel.y, 1f, panel.height), new Color32(50, 85, 96, 255));
+            DrawRect(new Rect(panel.x, panel.yMax - 1f, panel.width, 1f), new Color32(50, 85, 96, 255));
+
+            float countSectionWidth = width * 0.39f;
+            float dividerX = panel.xMax - countSectionWidth;
+            DrawRect(new Rect(dividerX, panel.y + 11f * scale, 1f,
+                panel.height - 22f * scale), new Color32(54, 100, 110, 255));
+            DrawRect(new Rect(dividerX + 1f, panel.yMax - 3f * scale,
+                countSectionWidth - 2f, 2f * scale), new Color32(255, 207, 48, 255));
+
+            GUI.Label(new Rect(panel.x + 18f * scale, panel.y + 7f * scale,
+                dividerX - panel.x - 28f * scale, panel.height - 14f * scale),
+                title.ToUpperInvariant(), stageNameStyle);
+
+            float countX = dividerX + 12f * scale;
+            float countWidth = 48f * scale;
+            GUI.Label(new Rect(countX, panel.y + 5f * scale, countWidth,
+                panel.height - 10f * scale), director.Remaining.ToString("00"), stageCountStyle);
+            GUI.Label(new Rect(countX + countWidth + 4f * scale, panel.y + 8f * scale,
+                panel.xMax - countX - countWidth - 12f * scale, panel.height - 16f * scale),
+                "HOSTILES LEFT", stageCountLabelStyle);
+        }
+
+        void EnsureStageHeaderStyles(float scale)
+        {
+            if (stageNameStyle == null)
+            {
+                stageNameStyle = MakeStyle(TextAnchor.MiddleLeft, FontStyle.Bold,
+                    new Color32(237, 247, 248, 255));
+                stageCountStyle = MakeStyle(TextAnchor.MiddleCenter, FontStyle.Bold,
+                    new Color32(255, 211, 62, 255));
+                stageCountLabelStyle = MakeStyle(TextAnchor.MiddleLeft, FontStyle.Bold,
+                    new Color32(95, 220, 226, 255));
+            }
+            stageNameStyle.fontSize = Mathf.RoundToInt(25f * scale);
+            stageCountStyle.fontSize = Mathf.RoundToInt(31f * scale);
+            stageCountLabelStyle.fontSize = Mathf.RoundToInt(13f * scale);
         }
 
         void DrawBuffChoice()

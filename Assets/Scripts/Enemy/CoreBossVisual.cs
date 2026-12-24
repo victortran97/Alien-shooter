@@ -18,14 +18,12 @@ public sealed class CoreBossVisual : MonoBehaviour
     [SerializeField] private Texture2D[] idleFrames;
     [SerializeField] private Texture2D[] walkFrames;
     [SerializeField] private Texture2D[] cleaveFrames;
-    [SerializeField] private Texture2D[] hitFrames;
     [SerializeField] private Texture2D[] deathFrames;
     [SerializeField, Min(1f)] private float pixelsPerUnit = 96f;
     [SerializeField, Min(0.02f)] private float idleFrameDuration = 0.16f;
     [SerializeField, Min(0.02f)] private float walkFrameDuration = 0.075f;
     [SerializeField, Min(0.02f)] private float castFrameDuration = 0.075f;
     [SerializeField, Min(0.02f)] private float dashFrameDuration = 0.03f;
-    [SerializeField, Min(0.02f)] private float hitFrameDuration = 0.1f;
     [SerializeField, Min(0.02f)] private float deathFrameDuration = 0.075f;
 
     private SpriteRenderer spriteRenderer;
@@ -35,17 +33,14 @@ public sealed class CoreBossVisual : MonoBehaviour
     private Sprite[] idleSprites;
     private Sprite[] walkSprites;
     private Sprite[] cleaveSprites;
-    private Sprite[] hitSprites;
     private Sprite[] deathSprites;
     private Color baseColor;
     private Vector3 baseLocalPosition;
     private Vector3 baseLocalScale;
     private float actionStarted;
-    private float hurtStarted;
     private float deathStarted;
     private Vector3 deathScale;
     private Pose pose;
-    private bool hurtActive;
     private bool dying;
 
     private void Awake()
@@ -63,7 +58,6 @@ public sealed class CoreBossVisual : MonoBehaviour
         idleSprites = CreateSprites(idleFrames);
         walkSprites = CreateSprites(walkFrames);
         cleaveSprites = CreateSprites(cleaveFrames);
-        hitSprites = CreateSprites(hitFrames);
         deathSprites = CreateSprites(deathFrames);
 
         if (idleSprites.Length == 0 || walkSprites.Length == 0 ||
@@ -87,10 +81,7 @@ public sealed class CoreBossVisual : MonoBehaviour
         }
 
         if (health != null)
-        {
-            health.Hurt += OnHurt;
             health.Died += OnDeath;
-        }
     }
 
     private void OnDisable()
@@ -102,10 +93,7 @@ public sealed class CoreBossVisual : MonoBehaviour
         }
 
         if (health != null)
-        {
-            health.Hurt -= OnHurt;
             health.Died -= OnDeath;
-        }
     }
 
     private void Update()
@@ -114,18 +102,6 @@ public sealed class CoreBossVisual : MonoBehaviour
         {
             UpdateDeath();
             return;
-        }
-
-        if (hurtActive)
-        {
-            int hitFrame = Mathf.FloorToInt((Time.time - hurtStarted) / hitFrameDuration);
-            if (hitFrame < hitSprites.Length)
-            {
-                spriteRenderer.sprite = hitSprites[Mathf.Max(0, hitFrame)];
-                return;
-            }
-
-            hurtActive = false;
         }
 
         if (combat != null && combat.IsDashActive)
@@ -194,15 +170,6 @@ public sealed class CoreBossVisual : MonoBehaviour
         actionStarted = Time.time;
         transform.localPosition = baseLocalPosition;
         transform.localScale = baseLocalScale;
-    }
-
-    private void OnHurt()
-    {
-        if (!dying && hitSprites.Length > 0)
-        {
-            hurtActive = true;
-            hurtStarted = Time.time;
-        }
     }
 
     private void OnDeath()

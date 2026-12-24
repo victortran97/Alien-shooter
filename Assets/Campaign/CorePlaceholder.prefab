@@ -518,12 +518,6 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 1cad52157698157478c338eab05e54ab, type: 3}
   - {fileID: 2800000, guid: b1c354660915efd49a66f99ede7fb292, type: 3}
   - {fileID: 2800000, guid: 1bad99cc01cf9954b998aa5a474d62a6, type: 3}
-  hitFrames:
-  - {fileID: 2800000, guid: 60ed68ec105ce3f47b2fa8347f515d5a, type: 3}
-  - {fileID: 2800000, guid: fd9630b8cb661fd48ab261215669c935, type: 3}
-  - {fileID: 2800000, guid: d65a316b33339b049937308f20e683c2, type: 3}
-  - {fileID: 2800000, guid: da821e3bc78a27249a73c727b9f797fa, type: 3}
-  - {fileID: 2800000, guid: 5d1c0d2ec6961a54881fc32527f75203, type: 3}
   deathFrames:
   - {fileID: 2800000, guid: 03832e4abca5e8c43946870a55df8864, type: 3}
   - {fileID: 2800000, guid: fe6c84f25d6fae648aa63bb3a6b71ae4, type: 3}
@@ -654,7 +648,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyAI
   player: {fileID: 0}
   attackRange: 1.95
-  moveSpeed: 5
+  moveSpeed: 6
   attackDamage: 10
   attackCooldown: 1
 --- !u!114 &1455452929351533836
@@ -669,7 +663,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 34fcbb77debe74c82b156e035459c008, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CoreBossCombat
-  dashCooldown: 4
+  dashCooldown: 3
   dashSpeed: 15
   dashDuration: 0.45
   dashDamage: 35
