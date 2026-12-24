@@ -34,6 +34,11 @@ public sealed class CoreBossCombat : MonoBehaviour
     private bool dashHitApplied;
     private bool fireballVolleyActive;
 
+    public bool IsDashActive => dashActive;
+    public bool IsFireballVolleyActive => fireballVolleyActive;
+    public event System.Action<Vector2> DashStarted;
+    public event System.Action<Vector2> FireballVolleyStarted;
+
     private void Awake()
     {
         body = GetComponent<Rigidbody2D>();
@@ -88,6 +93,7 @@ public sealed class CoreBossCombat : MonoBehaviour
         {
             nextFireballTime = Time.time + fireballCooldown;
             fireballVolleyActive = true;
+            FireballVolleyStarted?.Invoke(toPlayer.normalized);
             StartCoroutine(FireballVolley());
         }
 
@@ -105,6 +111,7 @@ public sealed class CoreBossCombat : MonoBehaviour
         dashHitApplied = false;
         dashEndTime = Time.time + dashDuration;
         nextDashTime = Time.time + dashCooldown;
+        DashStarted?.Invoke(toPlayer.normalized);
         enemyAI.ForceMove(toPlayer, dashSpeed, dashDuration);
     }
 
